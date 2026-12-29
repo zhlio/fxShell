@@ -76,6 +76,7 @@ jobs:
             release_tag="v$version"
           fi
           bun scripts/check-release-version.ts "$release_tag"
+          bun scripts/check-release-commit.ts
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
       - name: Validate release notes
         if: steps.trigger.outputs.should_release == 'true'

@@ -46,6 +46,7 @@ jobs:
         run: |
           bun test \
             scripts/prepare-release.test.ts \
+            scripts/check-release-commit.test.ts \
             scripts/check-release-version.test.ts \
             scripts/extract-release-notes.test.ts
           release_tag="v$(bun -e 'const value = await Bun.file("package.json").json(); console.log(value.version)')"
@@ -82,6 +83,7 @@ jobs:
             src-tauri/Cargo.toml \
             src-tauri/Cargo.lock \
             src-tauri/tauri.conf.json
+          bun scripts/check-release-commit.ts --staged
           git commit -m "准备发布 $RELEASE_TAG"
           git push origin "$BRANCH_NAME"
       - name: Create release pull request
