@@ -24,20 +24,23 @@ FXShell 仍保留更新协议及相关测试。默认配置没有更新公钥和
 
 开发过程中只需将面向用户的变更记录到 `CHANGELOG.md` 顶部的 `Unreleased` 区域，不要提前修改应用版本或创建版本标签。
 
+## Git 提交范围
+
+GitHub 文件列表显示最近修改该路径的提交标题。每次提交用一句中文说明改了什么。例如分别提交“支持拖动 Shell 标签排序”“修复 Windows x64 启动崩溃”和“补充 Windows 交叉构建说明”。同一功能的前后端改动和回归测试可以一起提交。合并时保留不同主题的提交，避免把它们压成一条发布摘要。
+
+功能和修复合入 `main` 后，单独创建标题为 `准备发布 vX.Y.Z` 的发布提交和 PR。发布说明汇总本版变化。版本提交只做下列五个文件的同步和归档。
+
+- `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 只更新应用版本号。
+- `CHANGELOG.md` 将已有的 `Unreleased` 条目归档到新版本。
+
+手动准备时，先用 `git diff --cached` 核对暂存内容和提交标题，再运行 `bun scripts/check-release-commit.ts --staged`。自动准备流程会在提交前运行同一检查。CI 和发布流程对比当前提交和第一父提交，PR 按合并结果相对于目标分支的差异检查。应用版本变化时，混入其他路径或版本文件中的其他配置会导致检查失败。
+
 ## 正常发布
 
 1. 在 GitHub Actions 中运行 `Prepare Release`。
 2. 选择 `patch`、`minor` 或 `major`。
 3. 检查工作流创建的发布 PR，确认版本和更新日志后合并。
 4. 合并会自动触发 `Release`；所有平台构建通过后 Release 自动公开。
-
-发布 PR 会同步更新：
-
-- `package.json`
-- `src-tauri/tauri.conf.json`
-- `src-tauri/Cargo.toml`
-- `src-tauri/Cargo.lock`
-- `CHANGELOG.md`
 
 本地可以使用 `bun run release:prepare -- patch` 验证版本准备脚本。该命令会直接修改当前工作区，因此只能在干净的非 `main` 分支执行。
 
