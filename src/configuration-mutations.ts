@@ -13,7 +13,7 @@ import {
   TRASH_RETENTION_DAYS,
   updateConfiguration,
   type DeletedHostRecord,
-  type FineShellConfiguration,
+  type FXShellConfiguration,
 } from "./config-database";
 import {
   deriveKnownHostRecords,
@@ -92,7 +92,7 @@ export function removeKnownHostFingerprints(knownHostIds: string[]) {
 
 export function importConfiguration(
   imported: Pick<
-    FineShellConfiguration,
+    FXShellConfiguration,
     | "hosts"
     | "history"
     | "proxies"
@@ -263,6 +263,7 @@ export async function purgeExpiredDeletedHosts(now = new Date()) {
       }
       return false;
     });
+    if (trash.length === current.trash.length) return current;
     return {
       ...current,
       sftpLocations: current.sftpLocations.filter(

@@ -5,6 +5,7 @@ import {
   decodeSshOutput,
   EMPTY_TERMINAL_INPUT_STATE,
   isWindowsTerminalPasteShortcut,
+  isTerminalSessionInterrupted,
   isTerminalSessionOperational,
   jumpHostRequest,
   reconnectDelaySeconds,
@@ -18,6 +19,16 @@ import {
 } from "./terminal-utils";
 
 describe("terminal session health", () => {
+  test("reserves SSH recovery for interrupted sessions", () => {
+    expect(isTerminalSessionInterrupted("failed")).toBe(true);
+    expect(isTerminalSessionInterrupted("disconnected")).toBe(true);
+    expect(isTerminalSessionInterrupted("reconnecting")).toBe(true);
+    expect(isTerminalSessionInterrupted("connecting")).toBe(false);
+    expect(isTerminalSessionInterrupted("connected")).toBe(false);
+    expect(isTerminalSessionInterrupted("suspect")).toBe(false);
+    expect(isTerminalSessionInterrupted(undefined)).toBe(false);
+  });
+
   test("keeps suspect sessions operational while liveness is confirmed", () => {
     expect(isTerminalSessionOperational("connected")).toBe(true);
     expect(isTerminalSessionOperational("suspect")).toBe(true);

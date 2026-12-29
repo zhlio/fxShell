@@ -147,13 +147,15 @@ pub(crate) async fn sftp_connect(
     let session_id = request.session_id.clone();
     let cancelled = manager.begin_connect(&session_id)?;
     let worker_manager = manager.clone();
+    let attempt = cancelled.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         connect_session(worker_manager, request, cancelled)
     })
     .await
-    .map_err(|error| format!("SFTP 连接任务异常结束：{error}"))?;
+    .map_err(|error| format!("SFTP 连接任务异常结束：{error}"))
+    .and_then(|result| result);
     if result.is_err() {
-        manager.remove(&session_id);
+        manager.remove_pending(&session_id, &attempt);
     }
     result
 }
@@ -342,7 +344,7 @@ where
             .sftp()
             .map_err(|error| format!("无法建立归档操作通道：{error}"))?;
         let result = task(&session, &sftp, &control.cancelled);
-        let _ = session.disconnect(None, "FineShell archive operation finished", None);
+        let _ = session.disconnect(None, "FXShell archive operation finished", None);
         result
     })
     .await
@@ -501,7 +503,11 @@ pub(crate) async fn sftp_upload(
                     &task,
                 );
                 if result.is_ok() {
-                    transfer_manager.return_upload_connection(&task_session_id, connection);
+                    transfer_manager.return_upload_connection(
+                        &task_session_id,
+                        &control.cancelled,
+                        connection,
+                    );
                 } else {
                     connection.shutdown();
                 }

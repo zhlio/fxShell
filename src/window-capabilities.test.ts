@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import defaultCapability from "../src-tauri/capabilities/default.json";
-import updaterCapability from "../src-tauri/capabilities/updater.json";
 import linuxConfig from "../src-tauri/tauri.linux.conf.json";
 import macosConfig from "../src-tauri/tauri.macos.conf.json";
 import windowsConfig from "../src-tauri/tauri.windows.conf.json";
@@ -55,12 +54,12 @@ describe("window capabilities", () => {
     expect(linuxMainWindow).toMatchObject({ decorations: false });
   });
 
-  test("allows update checks from both application entry points", () => {
-    expect(updaterCapability.windows).toEqual(
-      expect.arrayContaining(["main", "settings"]),
-    );
-    expect(updaterCapability.permissions).toEqual(
-      expect.arrayContaining(["updater:default", "process:allow-restart"]),
-    );
+  test("does not grant updater or relaunch permissions", async () => {
+    const files = new Bun.Glob("src-tauri/capabilities/*.json");
+    for await (const file of files.scan(".")) {
+      const capability = await Bun.file(file).json();
+      expect(capability.permissions).not.toContain("updater:default");
+      expect(capability.permissions).not.toContain("process:allow-restart");
+    }
   });
 });

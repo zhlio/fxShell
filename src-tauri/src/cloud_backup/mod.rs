@@ -28,8 +28,8 @@ use self::{
     },
 };
 
-const S3_CREDENTIAL_SERVICE: &str = "com.fineshell.app.cloud-backup-s3";
-const MASTER_KEY_SERVICE: &str = "com.fineshell.app.cloud-backup-key";
+const S3_CREDENTIAL_SERVICE: &str = "io.github.zhlio.fxshell.cloud-backup-s3";
+const MASTER_KEY_SERVICE: &str = "io.github.zhlio.fxshell.cloud-backup-key";
 const REPOSITORY_FILE: &str = "repository.json";
 
 #[derive(Default)]
@@ -209,7 +209,7 @@ fn s3_client(config: &CloudStorageConfig) -> Result<Client, String> {
         credential.secret_access_key,
         None,
         None,
-        "FineShell",
+        "FXShell",
     );
     let mut builder = aws_sdk_s3::Config::builder()
         .behavior_version_latest()
@@ -288,7 +288,11 @@ async fn read_descriptor(
     let bytes = get_object(client, config, &key).await?;
     let descriptor: RepositoryDescriptor =
         serde_json::from_slice(&bytes).map_err(|_| "云端仓库描述文件已损坏".to_string())?;
-    if descriptor.format != REPOSITORY_FORMAT || descriptor.version > FORMAT_VERSION {
+    if !matches!(
+        descriptor.format.as_str(),
+        REPOSITORY_FORMAT | crate::legacy_storage::REPOSITORY_FORMAT
+    ) || descriptor.version > FORMAT_VERSION
+    {
         return Err("云端备份仓库版本不受支持".to_string());
     }
     Ok(Some(descriptor))
@@ -378,8 +382,8 @@ pub(crate) async fn cloud_backup_test_connection(
 ) -> crate::protocol::CommandResult<()> {
     let result = async {
         let client = s3_client(&storage)?;
-        let key = object_key(&storage, &format!(".fineshell-write-test-{}", random_id(8)));
-        put_object(&client, &storage, &key, b"FineShell".to_vec()).await?;
+        let key = object_key(&storage, &format!(".fxshell-write-test-{}", random_id(8)));
+        put_object(&client, &storage, &key, b"FXShell".to_vec()).await?;
         client
             .delete_object()
             .bucket(storage.bucket.trim())
@@ -434,7 +438,7 @@ pub(crate) async fn cloud_backup_initialize_repository(
     let result = async {
         let client = s3_client(&storage)?;
         if read_descriptor(&client, &storage).await?.is_some() {
-            return Err("该路径已经存在 FineShell 云备份仓库".to_string());
+            return Err("该路径已经存在 FXShell 云备份仓库".to_string());
         }
         let repository_id = format!("repo-{}", random_id(18));
         let created_at = now_rfc3339()?;
@@ -491,7 +495,7 @@ pub(crate) async fn cloud_backup_unlock_repository(
         let client = s3_client(&storage)?;
         let descriptor = read_descriptor(&client, &storage)
             .await?
-            .ok_or_else(|| "云端路径中没有 FineShell 备份仓库".to_string())?;
+            .ok_or_else(|| "云端路径中没有 FXShell 备份仓库".to_string())?;
         let wrapped = descriptor
             .wrapped_master_key
             .as_ref()
@@ -546,7 +550,7 @@ pub(crate) async fn cloud_backup_list_snapshots(
         let client = s3_client(&storage)?;
         read_descriptor(&client, &storage)
             .await?
-            .ok_or_else(|| "云端路径中没有 FineShell 备份仓库".to_string())?;
+            .ok_or_else(|| "云端路径中没有 FXShell 备份仓库".to_string())?;
         list_snapshots_inner(&client, &storage).await
     }
     .await;
@@ -650,12 +654,14 @@ pub(crate) async fn cloud_backup_download_snapshot(
         let client = s3_client(&storage)?;
         let descriptor = read_descriptor(&client, &storage)
             .await?
-            .ok_or_else(|| "云端路径中没有 FineShell 备份仓库".to_string())?;
+            .ok_or_else(|| "云端路径中没有 FXShell 备份仓库".to_string())?;
         let bytes = get_object(&client, &storage, &key).await?;
         let envelope: SnapshotEnvelope =
             serde_json::from_slice(&bytes).map_err(|_| "云备份文件已损坏".to_string())?;
-        if envelope.format != SNAPSHOT_FORMAT
-            || envelope.version > FORMAT_VERSION
+        if !matches!(
+            envelope.format.as_str(),
+            SNAPSHOT_FORMAT | crate::legacy_storage::SNAPSHOT_FORMAT
+        ) || envelope.version > FORMAT_VERSION
             || envelope.repository_id != descriptor.repository_id
         {
             return Err("云备份文件与当前仓库不匹配".to_string());
@@ -829,17 +835,17 @@ mod tests {
             endpoint: "https://s3.example.com".to_string(),
             region: "us-east-1".to_string(),
             bucket: "backup".to_string(),
-            prefix: "/FineShell/device/".to_string(),
+            prefix: "/FXShell/device/".to_string(),
         }
     }
 
     #[test]
     fn normalizes_repository_object_prefix() {
         let storage = storage();
-        assert_eq!(prefix(&storage), "FineShell/device");
+        assert_eq!(prefix(&storage), "FXShell/device");
         assert_eq!(
             object_key(&storage, "repository.json"),
-            "FineShell/device/repository.json"
+            "FXShell/device/repository.json"
         );
     }
 
@@ -857,7 +863,7 @@ mod tests {
         invalid.endpoint = "https://s3.example.com".to_string();
         invalid.bucket = "nested/bucket".to_string();
         assert!(validate_storage(&invalid).is_err());
-        invalid.bucket = "Fineshell-backup".to_string();
+        invalid.bucket = "Fxshell-backup".to_string();
         assert_eq!(
             validate_storage(&invalid),
             Err("S3 Bucket 只能使用小写字母、数字、点和连字符".to_string())

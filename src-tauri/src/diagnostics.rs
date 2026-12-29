@@ -242,7 +242,7 @@ fn log_directory(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn current_log_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let path = log_directory(app)?.join("fineshell.log");
+    let path = log_directory(app)?.join("fxshell.log");
     fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -263,7 +263,7 @@ impl DiagnosticLogState {
 
         let level = input.level.as_log_level();
         let entry = format_entry(&input);
-        log::log!(target: "fineshell::diagnostics", level, "{entry}");
+        log::log!(target: "fxshell::diagnostics", level, "{entry}");
         Ok(())
     }
 }

@@ -183,7 +183,7 @@ type AuxiliaryWindow = "settings" | "shortcuts";
 
 export function openAuxiliaryWindow(view: AuxiliaryWindow) {
   if (!isTauri()) {
-    window.open(auxiliaryWindowHref(view), `fineshell-${view}`);
+    window.open(auxiliaryWindowHref(view), `fxshell-${view}`);
     return;
   }
 

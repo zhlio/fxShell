@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const REPOSITORY_FORMAT: &str = "fineshell-cloud-backup-repository";
-pub(crate) const SNAPSHOT_FORMAT: &str = "fineshell-cloud-backup-snapshot";
+pub(crate) const REPOSITORY_FORMAT: &str = "fxshell-cloud-backup-repository";
+pub(crate) const SNAPSHOT_FORMAT: &str = "fxshell-cloud-backup-snapshot";
 pub(crate) const FORMAT_VERSION: u16 = 1;
 
 #[derive(Clone, Debug, Deserialize)]

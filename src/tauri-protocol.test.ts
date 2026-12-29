@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import contract from "../protocol/contract.json";
 import {
-  FineShellCommandError,
+  FXShellCommandError,
   PROTOCOL_VERSION,
   normalizeCommandError,
   type AgentActionStatus,
@@ -29,8 +29,10 @@ describe("Tauri shared protocol", () => {
 
     expect(PROTOCOL_VERSION).toBe(contract.version);
     expect(contract.commands[command]).toBe(true);
+    expect(contract.commands.import_legacy_profile).toBe(true);
+    expect(contract.commands.complete_legacy_import).toBe(true);
     expect(contract.events[event]).toBe(true);
-    expect(Object.keys(contract.commands)).toHaveLength(105);
+    expect(Object.keys(contract.commands)).toHaveLength(107);
     expect(Object.keys(contract.events)).toHaveLength(11);
   });
 
@@ -78,7 +80,7 @@ describe("Tauri shared protocol", () => {
       retryable: false,
     });
 
-    expect(error).toBeInstanceOf(FineShellCommandError);
+    expect(error).toBeInstanceOf(FXShellCommandError);
     expect(error.code).toBe("permission_denied");
     expect(error.message).toBe("无法读取配置文件：Permission denied");
     expect(error.operation).toBe("read_config_file");

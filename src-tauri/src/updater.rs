@@ -7,15 +7,13 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{ipc::Channel, AppHandle, State, Url};
+use tauri::{ipc::Channel, AppHandle, Manager, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::protocol::{CommandError, CommandResult};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(180);
-const FINESHELL_LATEST_RELEASE_URL: &str =
-    "https://github.com/Max0897/fineshell/releases/latest/download/latest.json";
 const BUILTIN_MIRRORS: [(&str, &str); 2] = [
     ("gh-proxy.com", "https://gh-proxy.com/"),
     ("ghproxy.net", "https://ghproxy.net/"),
@@ -23,8 +21,33 @@ const BUILTIN_MIRRORS: [(&str, &str); 2] = [
 
 #[derive(Default)]
 pub(crate) struct ApplicationUpdateManager {
+    source: Option<Url>,
     next_id: AtomicU64,
     pending: Mutex<Option<PendingUpdate>>,
+}
+
+pub(crate) fn initialize(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let mut manager = ApplicationUpdateManager::default();
+    if let Some(config) = app.config().plugins.0.get("updater") {
+        let config: tauri_plugin_updater::Config = serde_json::from_value(config.clone())?;
+        if !config.pubkey.trim().is_empty() && !config.endpoints.is_empty() {
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            app.handle().plugin(tauri_plugin_process::init())?;
+            manager.source = config.endpoints.into_iter().next();
+        }
+    }
+    app.manage(manager);
+    Ok(())
+}
+
+impl ApplicationUpdateManager {
+    // Keep the protocol stable while the fork has no signed update channel.
+    fn source(&self, operation: &'static str) -> CommandResult<&Url> {
+        self.source
+            .as_ref()
+            .ok_or_else(|| command_error(operation, "当前版本不支持应用更新"))
+    }
 }
 
 struct PendingUpdate {
@@ -162,11 +185,11 @@ fn route_url(route: &UpdateRoute, source: &Url) -> Result<Url, String> {
     }
 }
 
-fn validate_fineshell_download_url(url: &Url) -> Result<(), String> {
+fn validate_download_url(url: &Url) -> Result<(), String> {
     let path = url.path().to_ascii_lowercase();
     if url.scheme() != "https"
         || url.host_str() != Some("github.com")
-        || !path.starts_with("/max0897/fineshell/releases/download/")
+        || !path.starts_with("/zhlio/fxshell/releases/download/")
     {
         return Err("更新清单包含不受信任的下载地址".to_string());
     }
@@ -189,14 +212,13 @@ pub(crate) async fn application_update_check(
     request: ApplicationUpdateRequest,
 ) -> CommandResult<Option<ApplicationUpdateMetadata>> {
     const OPERATION: &str = "application_update_check";
+    let source = manager.source(OPERATION)?;
     let routes = update_routes(&request).map_err(|error| command_error(OPERATION, error))?;
-    let source = Url::parse(FINESHELL_LATEST_RELEASE_URL)
-        .map_err(|error| command_error(OPERATION, error))?;
     *lock_pending(&manager).map_err(|error| command_error(OPERATION, error))? = None;
 
     let mut last_error = None;
     for route in routes {
-        let endpoint = match route_url(&route, &source) {
+        let endpoint = match route_url(&route, source) {
             Ok(endpoint) => endpoint,
             Err(error) => {
                 last_error = Some(error);
@@ -219,7 +241,7 @@ pub(crate) async fn application_update_check(
         match updater.check().await {
             Ok(None) => return Ok(None),
             Ok(Some(mut update)) => {
-                if let Err(error) = validate_fineshell_download_url(&update.download_url) {
+                if let Err(error) = validate_download_url(&update.download_url) {
                     last_error = Some(error);
                     continue;
                 }
@@ -251,7 +273,7 @@ pub(crate) async fn application_update_check(
                 return Ok(Some(metadata));
             }
             Err(error) => {
-                log::warn!(target: "fineshell::updater", "更新线路 {} 检查失败：{error}", route.label);
+                log::warn!(target: "fxshell::updater", "更新线路 {} 检查失败：{error}", route.label);
                 last_error = Some(error.to_string());
             }
         }
@@ -291,6 +313,7 @@ pub(crate) async fn application_update_download_and_install(
     on_event: Channel<ApplicationUpdateDownloadEvent>,
 ) -> CommandResult<()> {
     const OPERATION: &str = "application_update_download_and_install";
+    manager.source(OPERATION)?;
     let pending = {
         let mut guard = lock_pending(&manager).map_err(|error| command_error(OPERATION, error))?;
         match guard.take() {
@@ -308,7 +331,7 @@ pub(crate) async fn application_update_download_and_install(
     let bytes = match first_result {
         Ok(bytes) => bytes,
         Err(error) if pending.update.download_url != pending.direct_download_url => {
-            log::warn!(target: "fineshell::updater", "镜像线路 {} 下载失败，回退 GitHub：{error}", pending.route);
+            log::warn!(target: "fxshell::updater", "镜像线路 {} 下载失败，回退 GitHub：{error}", pending.route);
             pending.update.download_url = pending.direct_download_url.clone();
             let _ = on_event.send(ApplicationUpdateDownloadEvent::Fallback {
                 route: "GitHub 直连".to_string(),
@@ -357,22 +380,22 @@ pub(crate) fn application_update_close(
 
 #[tauri::command]
 pub(crate) async fn application_update_test_route(
+    manager: State<'_, ApplicationUpdateManager>,
     request: ApplicationUpdateRequest,
 ) -> CommandResult<ApplicationUpdateRouteTestResult> {
     const OPERATION: &str = "application_update_test_route";
+    let source = manager.source(OPERATION)?;
     let routes = update_routes(&request).map_err(|error| command_error(OPERATION, error))?;
-    let source = Url::parse(FINESHELL_LATEST_RELEASE_URL)
-        .map_err(|error| command_error(OPERATION, error))?;
     let client = reqwest::Client::builder()
         .timeout(CHECK_TIMEOUT)
-        .user_agent("FineShell updater route test")
+        .user_agent("FXShell updater route test")
         .build()
         .map_err(|error| command_error(OPERATION, error))?;
     let mut last_error = None;
 
     for route in routes {
         let endpoint =
-            route_url(&route, &source).map_err(|error| command_error(OPERATION, error))?;
+            route_url(&route, source).map_err(|error| command_error(OPERATION, error))?;
         let started = Instant::now();
         match client.get(endpoint).send().await {
             Ok(response) if response.status().is_success() => {
@@ -417,6 +440,33 @@ mod tests {
         BUILTIN_MIRRORS,
     };
     use tauri::Url;
+
+    #[test]
+    fn missing_channel_rejects_network_operations() {
+        let manager = super::ApplicationUpdateManager::default();
+        for operation in [
+            "application_update_check",
+            "application_update_test_route",
+            "application_update_download_and_install",
+        ] {
+            let error = serde_json::to_value(manager.source(operation).unwrap_err()).unwrap();
+            assert_eq!(error["operation"], operation);
+            assert_eq!(error["code"], "unsupported");
+            assert_eq!(error["retryable"], false);
+        }
+    }
+
+    #[test]
+    fn download_urls_are_scoped_to_this_fork() {
+        let url = |repo: &str| {
+            Url::parse(&format!(
+                "https://github.com/{repo}/releases/download/v1/FXShell.deb"
+            ))
+            .unwrap()
+        };
+        assert!(super::validate_download_url(&url("zhlio/FXShell")).is_ok());
+        assert!(super::validate_download_url(&url("other/FXShell")).is_err());
+    }
 
     fn request(route: &str, custom_url: Option<&str>) -> ApplicationUpdateRequest {
         ApplicationUpdateRequest {

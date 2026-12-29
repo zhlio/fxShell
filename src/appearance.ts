@@ -4,9 +4,9 @@ import { isTauri } from "@tauri-apps/api/core";
 
 export type ResolvedAppearance = "light" | "dark";
 
-export const APPEARANCE_STORAGE_KEY = "fineshell.appearance-mode";
+export const APPEARANCE_STORAGE_KEY = "fxshell.appearance-mode";
 
-export const APPEARANCE_RESOLVED_EVENT = "fineshell:appearance-resolved";
+export const APPEARANCE_RESOLVED_EVENT = "fxshell:appearance-resolved";
 
 let currentMode: AppearanceMode = "light";
 let initialized = false;

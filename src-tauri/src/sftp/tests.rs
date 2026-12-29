@@ -1,9 +1,13 @@
 use std::{
+    cell::Cell,
     fs,
     io::{Read, Write},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use ssh2::FileStat;
@@ -161,7 +165,7 @@ fn rejects_unsafe_archive_entries_and_names() {
 fn sanitizes_archive_download_temporary_directories() {
     assert_eq!(
         remote_archive_temporary_directory("transfer/../../123"),
-        "/tmp/.fineshell-archive-transfer123"
+        "/tmp/.fxshell-archive-transfer123"
     );
 }
 
@@ -229,8 +233,8 @@ fn keeps_partial_uploads_next_to_the_remote_target() {
 #[test]
 fn validates_remote_text_editor_content() {
     assert_eq!(
-        decode_remote_text("FineShell 中文\n".as_bytes().to_vec()).unwrap(),
-        "FineShell 中文\n"
+        decode_remote_text("FXShell 中文\n".as_bytes().to_vec()).unwrap(),
+        "FXShell 中文\n"
     );
     assert_eq!(
         decode_remote_text(b"text\0binary".to_vec()).unwrap_err(),
@@ -252,7 +256,7 @@ fn creates_a_hidden_remote_text_editor_temporary_path() {
     let file_name = temporary.file_name().unwrap().to_string_lossy();
 
     assert_eq!(temporary.parent(), Some(Path::new("/tmp")));
-    assert!(file_name.starts_with(".fineshell-upload-"));
+    assert!(file_name.starts_with(".fxshell-upload-"));
     assert!(file_name.contains("-edit-"));
     assert!(file_name.ends_with(".part"));
     assert!(backup.file_name().unwrap().to_string_lossy().is_ascii());
@@ -260,7 +264,7 @@ fn creates_a_hidden_remote_text_editor_temporary_path() {
         .file_name()
         .unwrap()
         .to_string_lossy()
-        .ends_with("-fineshell-edit-backup.part"));
+        .ends_with("-fxshell-edit-backup.part"));
     assert_ne!(
         backup,
         remote_text_backup_path(Path::new("/tmp/other.toml")).unwrap()
@@ -274,7 +278,7 @@ fn inspects_files_directories_and_empty_directories_for_batch_uploads() {
         .unwrap()
         .as_nanos();
     let directory = std::env::temp_dir().join(format!(
-        "fineshell-upload-inspect-{}-{unique}",
+        "fxshell-upload-inspect-{}-{unique}",
         std::process::id()
     ));
     fs::create_dir(&directory).unwrap();
@@ -309,7 +313,7 @@ fn skips_duplicate_upload_roots() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "fineshell-upload-duplicates-{}-{unique}",
+        "fxshell-upload-duplicates-{}-{unique}",
         std::process::id()
     ));
     let first = root.join("first");
@@ -338,10 +342,8 @@ fn replaces_an_existing_read_only_download_after_completion() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let directory = std::env::temp_dir().join(format!(
-        "fineshell-download-{}-{unique}",
-        std::process::id()
-    ));
+    let directory =
+        std::env::temp_dir().join(format!("fxshell-download-{}-{unique}", std::process::id()));
     fs::create_dir(&directory).unwrap();
     let target = directory.join("archive.zip");
     let temporary = directory.join(".archive.zip.transfer.part");
@@ -367,15 +369,135 @@ fn cancels_a_connecting_sftp_session() {
 
     assert!(cancelled.load(Ordering::Acquire));
     let (sender, _) = std::sync::mpsc::channel();
-    assert!(manager.activate("session-1", sender, test_auth()).is_err());
+    assert!(manager
+        .activate("session-1", &cancelled, sender, test_auth())
+        .is_err());
+}
+
+#[test]
+fn stale_connect_cannot_replace_or_remove_a_new_sftp_session() {
+    let manager = SftpSessionManager::default();
+    let old = manager.begin_connect("same-id").unwrap();
+    manager.disconnect("same-id").unwrap();
+    let current = manager.begin_connect("same-id").unwrap();
+    let (sender, receiver) = mpsc::channel();
+    assert!(manager
+        .activate("same-id", &old, sender.clone(), test_auth())
+        .is_err());
+    manager.remove_pending("same-id", &old);
+    manager
+        .activate("same-id", &current, sender, test_auth())
+        .unwrap();
+    manager.disconnect("same-id").unwrap();
+    assert!(current.load(Ordering::Acquire));
+    assert!(matches!(
+        receiver.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+}
+
+#[test]
+fn expired_sftp_channel_recovers_before_dispatch_and_never_replays_writes() {
+    let (sender, receiver) = mpsc::channel();
+    let pending = Cell::new(Some(sender));
+    let (reply, result) = mpsc::channel();
+    let writes = Cell::new(0);
+    super::run_session(
+        receiver,
+        "expired",
+        &AtomicBool::new(false),
+        Some(Duration::ZERO),
+        |channel| {
+            assert_eq!(*channel, "expired");
+            pending
+                .take()
+                .unwrap()
+                .send(SftpCommand::CreateFile {
+                    path: "/data/test".into(),
+                    reply: reply.clone(),
+                })
+                .unwrap();
+            false
+        },
+        || Ok("new"),
+        |channel, command| {
+            assert_eq!(*channel, "new");
+            writes.set(writes.get() + 1);
+            let SftpCommand::CreateFile { reply, .. } = command else {
+                panic!("unexpected command")
+            };
+            reply.send(Err("socket closed".to_owned())).unwrap();
+        },
+    );
+    assert_eq!(writes.get(), 1);
+    assert_eq!(result.try_recv().unwrap().unwrap_err(), "socket closed");
+}
+
+#[test]
+fn sftp_reconnect_failure_is_reported_without_executing_the_command() {
+    let (sender, receiver) = mpsc::channel();
+    let pending = Cell::new(Some(sender));
+    let (reply, result) = mpsc::channel();
+    super::run_session(
+        receiver,
+        (),
+        &AtomicBool::new(false),
+        Some(Duration::ZERO),
+        |_| {
+            pending
+                .take()
+                .unwrap()
+                .send(SftpCommand::List {
+                    path: "/data".into(),
+                    reply: reply.clone(),
+                })
+                .unwrap();
+            false
+        },
+        || Err("主机指纹不匹配".into()),
+        |_, _| panic!("must not use an unverified connection"),
+    );
+    assert_eq!(
+        result.try_recv().unwrap().err().as_deref(),
+        Some("SFTP 重连失败：主机指纹不匹配")
+    );
+}
+
+#[test]
+fn closing_during_sftp_reconnect_prevents_dispatch() {
+    let cancelled = AtomicBool::new(false);
+    let (sender, receiver) = mpsc::channel();
+    let (reply, _) = mpsc::channel();
+    super::run_session(
+        receiver,
+        (),
+        &cancelled,
+        Some(Duration::ZERO),
+        |_| {
+            sender
+                .send(SftpCommand::Delete {
+                    path: "/data/test".into(),
+                    reply: reply.clone(),
+                })
+                .unwrap();
+            false
+        },
+        || {
+            cancelled.store(true, Ordering::Release);
+            Ok(())
+        },
+        |_, _| panic!("cancelled session executed a command"),
+    );
 }
 
 #[test]
 fn forwards_commands_to_an_active_sftp_session() {
     let manager = SftpSessionManager::default();
-    manager.begin_connect("session-1").unwrap();
+    let cancelled = manager.begin_connect("session-1").unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
-    manager.activate("session-1", sender, test_auth()).unwrap();
+    manager
+        .activate("session-1", &cancelled, sender, test_auth())
+        .unwrap();
     let (reply, _) = std::sync::mpsc::channel();
 
     manager
@@ -397,9 +519,11 @@ fn forwards_commands_to_an_active_sftp_session() {
 #[test]
 fn controls_and_cancels_active_transfers() {
     let manager = SftpSessionManager::default();
-    manager.begin_connect("session-1").unwrap();
+    let cancelled = manager.begin_connect("session-1").unwrap();
     let (sender, _receiver) = std::sync::mpsc::channel();
-    manager.activate("session-1", sender, test_auth()).unwrap();
+    manager
+        .activate("session-1", &cancelled, sender, test_auth())
+        .unwrap();
     let (_auth, control) = manager.begin_transfer("session-1", "transfer-1").unwrap();
 
     control.pause().unwrap();
@@ -412,19 +536,19 @@ fn controls_and_cancels_active_transfers() {
 }
 
 #[test]
-#[ignore = "requires FINESHELL_LIVE_* environment variables and a stored password or test private key"]
+#[ignore = "requires FXSHELL_LIVE_* environment variables and a stored password or test private key"]
 fn completes_a_live_sftp_round_trip() -> Result<(), String> {
-    let host_id = std::env::var("FINESHELL_LIVE_HOST_ID")
-        .map_err(|_| "缺少 FINESHELL_LIVE_HOST_ID".to_string())?;
-    let address = std::env::var("FINESHELL_LIVE_ADDRESS")
-        .map_err(|_| "缺少 FINESHELL_LIVE_ADDRESS".to_string())?;
-    let port = std::env::var("FINESHELL_LIVE_PORT")
+    let host_id = std::env::var("FXSHELL_LIVE_HOST_ID")
+        .map_err(|_| "缺少 FXSHELL_LIVE_HOST_ID".to_string())?;
+    let address = std::env::var("FXSHELL_LIVE_ADDRESS")
+        .map_err(|_| "缺少 FXSHELL_LIVE_ADDRESS".to_string())?;
+    let port = std::env::var("FXSHELL_LIVE_PORT")
         .unwrap_or_else(|_| "22".to_string())
         .parse::<u16>()
-        .map_err(|error| format!("FINESHELL_LIVE_PORT 无效：{error}"))?;
-    let username = std::env::var("FINESHELL_LIVE_USERNAME").unwrap_or_else(|_| "root".to_string());
-    let expected_fingerprint = std::env::var("FINESHELL_LIVE_FINGERPRINT").ok();
-    let private_key_path = std::env::var("FINESHELL_LIVE_PRIVATE_KEY").ok();
+        .map_err(|error| format!("FXSHELL_LIVE_PORT 无效：{error}"))?;
+    let username = std::env::var("FXSHELL_LIVE_USERNAME").unwrap_or_else(|_| "root".to_string());
+    let expected_fingerprint = std::env::var("FXSHELL_LIVE_FINGERPRINT").ok();
+    let private_key_path = std::env::var("FXSHELL_LIVE_PRIVATE_KEY").ok();
     let config = SshAuthConfig {
         host_id,
         address,
@@ -450,7 +574,7 @@ fn completes_a_live_sftp_round_trip() -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_millis();
-    let directory = format!("/tmp/fineshell-live-{}-{suffix}", std::process::id());
+    let directory = format!("/tmp/fxshell-live-{}-{suffix}", std::process::id());
     let source_path = format!("{directory}/source.txt");
     let copied_path = format!("{directory}/copied.txt");
     let overwritten_path = format!("{directory}/overwritten.txt");
@@ -459,8 +583,8 @@ fn completes_a_live_sftp_round_trip() -> Result<(), String> {
     let source_nested_path = format!("{source_directory}/nested.txt");
     let copied_directory = format!("{directory}/copied-dir");
     let copied_nested_path = format!("{copied_directory}/nested.txt");
-    let content = b"FineShell live SFTP test\n";
-    let edited_content = "FineShell live text editor test\n";
+    let content = b"FXShell live SFTP test\n";
+    let edited_content = "FXShell live text editor test\n";
 
     sftp.mkdir(Path::new(&directory), 0o755)
         .map_err(|error| format!("创建测试目录失败：{error}"))?;

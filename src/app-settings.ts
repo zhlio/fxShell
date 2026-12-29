@@ -1,4 +1,5 @@
 import { inferAiProvider, type AiProvider } from "./ai-providers";
+import { LEGACY_STORAGE } from "./legacy-storage";
 import {
   ALL_AI_READ_ONLY_TOOLS,
   sanitizeAiReadOnlyTools,
@@ -11,7 +12,7 @@ export type TerminalFontFamily = "system" | "menlo" | "consolas";
 export type AppearanceMode = "light" | "dark" | "system";
 export type TerminalCursorStyle = "block" | "underline" | "bar";
 export type TerminalColorScheme =
-  "fineshellDark" | "graphiteLight" | "solarizedDark" | "dracula";
+  "fxshellDark" | "graphiteLight" | "solarizedDark" | "dracula";
 export type TerminalRightClickAction = "menu" | "paste";
 export type TerminalLogFormat = "plain" | "raw";
 export type ConnectionHistoryLimit = 0 | 20 | 50 | 100;
@@ -62,7 +63,7 @@ export interface AppSettings {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   appearanceMode: "light",
-  terminalColorScheme: "fineshellDark",
+  terminalColorScheme: "fxshellDark",
   terminalFontFamily: "system",
   terminalFontSize: 13,
   terminalLineHeight: 1.2,
@@ -173,16 +174,20 @@ export function sanitizeAppSettings(value: unknown): AppSettings {
   const settings = isRecord(value) ? value : {};
   const aiBaseUrl =
     stringValue(settings.aiBaseUrl) || DEFAULT_APP_SETTINGS.aiBaseUrl;
+  const theme = settings.terminalColorScheme === LEGACY_STORAGE.darkTheme
+    ? "fxshellDark"
+    : settings.terminalColorScheme;
   return {
     appearanceMode:
       settings.appearanceMode === "dark" || settings.appearanceMode === "system"
         ? settings.appearanceMode
         : DEFAULT_APP_SETTINGS.appearanceMode,
     terminalColorScheme:
-      settings.terminalColorScheme === "graphiteLight" ||
-      settings.terminalColorScheme === "solarizedDark" ||
-      settings.terminalColorScheme === "dracula"
-        ? settings.terminalColorScheme
+      theme === "fxshellDark" ||
+      theme === "graphiteLight" ||
+      theme === "solarizedDark" ||
+      theme === "dracula"
+        ? theme
         : DEFAULT_APP_SETTINGS.terminalColorScheme,
     terminalFontFamily:
       settings.terminalFontFamily === "menlo" ||

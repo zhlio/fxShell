@@ -17,7 +17,7 @@ import {
 import { redactAiContext } from "./ai-utils";
 import type { AiRequestTelemetry, AiTokenUsage } from "./tauri-protocol";
 
-const DATABASE_NAME = "fineshell.ai";
+const DATABASE_NAME = "fxshell.ai";
 const DATABASE_VERSION = 1;
 const CONVERSATION_STORE = "conversations";
 

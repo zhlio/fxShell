@@ -1,7 +1,7 @@
 import type { HostTableRow } from "./host-organization";
 
 export const HOST_LIST_EXPANDED_GROUPS_STORAGE_KEY =
-  "fineshell.host-list-expanded-groups";
+  "fxshell.host-list-expanded-groups";
 
 export function collectExpandableHostGroupKeys(rows: HostTableRow[]) {
   const keys: string[] = [];

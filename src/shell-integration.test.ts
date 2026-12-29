@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  FINESHELL_OSC_ID,
+  FXSHELL_OSC_ID,
   MAX_SHELL_COMMAND_RESULT_CHARS,
   boundedShellCommandOutput,
   buildShellIntegrationInstallCommand,
@@ -13,46 +13,46 @@ import {
 describe("shell integration", () => {
   test("accepts only scoped OSC lifecycle messages", () => {
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;ready;bash", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;ready;bash", "nonce"),
     ).toEqual({ kind: "ready", shell: "bash" });
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;ready;fish", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;ready;fish", "nonce"),
     ).toEqual({ kind: "ready", shell: "fish" });
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;end;17", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;end;17", "nonce"),
     ).toEqual({ kind: "end", exitCode: 17 });
     expect(
       parseShellIntegrationMessage(
-        "FineShell;nonce;unavailable;unsupported-shell",
+        "FXShell;nonce;unavailable;unsupported-shell",
         "nonce",
       ),
     ).toEqual({ kind: "unavailable", reason: "unsupported-shell" });
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;disabled;tty", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;disabled;tty", "nonce"),
     ).toEqual({ kind: "disabled" });
     expect(
       parseShellIntegrationMessage(
-        "FineShell;nonce;cwd;/srv/apps;preview",
+        "FXShell;nonce;cwd;/srv/apps;preview",
         "nonce",
       ),
     ).toEqual({ kind: "cwd", path: "/srv/apps;preview" });
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;cwd;relative", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;cwd;relative", "nonce"),
     ).toBeNull();
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;cwd;/tmp\nunsafe", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;cwd;/tmp\nunsafe", "nonce"),
     ).toBeNull();
     expect(
-      parseShellIntegrationMessage("FineShell;other;end;0", "nonce"),
+      parseShellIntegrationMessage("FXShell;other;end;0", "nonce"),
     ).toBeNull();
     expect(
-      parseShellIntegrationMessage("FineShell;nonce;end;999", "nonce"),
+      parseShellIntegrationMessage("FXShell;nonce;end;999", "nonce"),
     ).toBeNull();
   });
 
   test("builds session-only bash, zsh and fish hooks with a removable marker", () => {
     const install = buildShellIntegrationInstallCommand("safe-nonce");
-    expect(install).toContain(`]${FINESHELL_OSC_ID};FineShell;`);
+    expect(install).toContain(`]${FXSHELL_OSC_ID};FXShell;`);
     expect(install).toContain("BASH_VERSION");
     expect(install).toContain("ZSH_VERSION");
     expect(install).toContain("PROMPT_COMMAND");
@@ -63,7 +63,7 @@ describe("shell integration", () => {
     expect(install.endsWith("\r")).toBe(true);
 
     const uninstall = buildShellIntegrationUninstallCommand("safe-nonce");
-    expect(uninstall).toContain("__fineshell_pc_decl");
+    expect(uninstall).toContain("__fxshell_pc_decl");
     expect(uninstall).toContain("add-zsh-hook -d");
     expect(uninstall).toContain("disabled;tty");
   });
@@ -72,7 +72,7 @@ describe("shell integration", () => {
     const install = buildShellIntegrationInstallCommand("safe-nonce");
     expect(install).toContain('ready;fish');
     expect(install).toContain("functions -c fish_prompt");
-    expect(install).toContain("__fineshell_original_fish_prompt");
+    expect(install).toContain("__fxshell_original_fish_prompt");
     expect(install).toContain('test -n "$version"');
     expect(install).toContain("eval");
     // The bash/zsh-only `if ... then ... fi` guard must no longer be the outer
@@ -83,20 +83,20 @@ describe("shell integration", () => {
     // `string match`; the POSIX `case ... esac` form only parses inside fish's
     // `switch`, so it would break the prompt hook.
     const fishBranch = install.slice(
-      install.indexOf("__fineshell_original_fish_prompt"),
+      install.indexOf("__fxshell_original_fish_prompt"),
     );
     expect(fishBranch).toContain("if string match -q");
     expect(fishBranch).not.toContain("esac");
 
     const uninstall = buildShellIntegrationUninstallCommand("safe-nonce");
     expect(uninstall).toContain("functions -e fish_prompt");
-    expect(uninstall).toContain("set -e __fineshell_nonce");
+    expect(uninstall).toContain("set -e __fxshell_nonce");
   });
 
   test("releases the echo filter on a fish ready marker", () => {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    const marker = `\r\u001b[2K\u001b]${FINESHELL_OSC_ID};FineShell;fish-nonce;ready;fish\u0007`;
+    const marker = `\r\u001b[2K\u001b]${FXSHELL_OSC_ID};FXShell;fish-nonce;ready;fish\u0007`;
     const filter = createShellIntegrationEchoFilter("fish-nonce", "install");
     const result = filterShellIntegrationEcho(
       filter,
@@ -109,7 +109,7 @@ describe("shell integration", () => {
   test("gates redrawn installation input until the authenticated result arrives", () => {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    const marker = `\r\u001b[2K\u001b]${FINESHELL_OSC_ID};FineShell;stream-nonce;ready;zsh\u0007`;
+    const marker = `\r\u001b[2K\u001b]${FXSHELL_OSC_ID};FXShell;stream-nonce;ready;zsh\u0007`;
     const redrawnEcho =
       "ubuntu@server:~$ stty -ec\r<server:~$ stty -echo\b\b\b\b\b";
     const combined = encoder.encode(`${redrawnEcho}\r\n${marker}next prompt`);
@@ -138,7 +138,7 @@ describe("shell integration", () => {
     const result = filterShellIntegrationEcho(
       filter,
       encoder.encode(
-        `\r\u001b[2K\u001b]${FINESHELL_OSC_ID};FineShell;other-nonce;ready;bash\u0007`,
+        `\r\u001b[2K\u001b]${FXSHELL_OSC_ID};FXShell;other-nonce;ready;bash\u0007`,
       ),
     );
     expect(result.data).toHaveLength(0);
@@ -148,7 +148,7 @@ describe("shell integration", () => {
   test("gates uninstallation output until its disabled marker", () => {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    const marker = `\r\u001b[2K\u001b]${FINESHELL_OSC_ID};FineShell;disable-nonce;disabled;tty\u0007`;
+    const marker = `\r\u001b[2K\u001b]${FXSHELL_OSC_ID};FXShell;disable-nonce;disabled;tty\u0007`;
     const filter = createShellIntegrationEchoFilter(
       "disable-nonce",
       "uninstall",

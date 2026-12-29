@@ -68,7 +68,7 @@ impl AgentScenario {
 #[test]
 fn approved_command_completes_and_restores_the_full_agent_timeline() {
     let directory = std::env::temp_dir().join(format!(
-        "fineshell-agent-scenario-{}-{}",
+        "fxshell-agent-scenario-{}-{}",
         std::process::id(),
         timestamp_ms()
     ));

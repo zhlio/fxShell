@@ -67,6 +67,7 @@ impl SftpSessionManager {
     pub(super) fn activate(
         &self,
         session_id: &str,
+        attempt: &Arc<AtomicBool>,
         sender: Sender<SftpCommand>,
         auth: SshAuthConfig,
     ) -> Result<(), String> {
@@ -75,11 +76,14 @@ impl SftpSessionManager {
             .lock()
             .map_err(|_| "SFTP 会话状态不可用".to_string())?;
         match sessions.get(session_id) {
-            Some(SftpHandle::Connecting(cancelled)) if !cancelled.load(Ordering::Acquire) => {
+            Some(SftpHandle::Connecting(cancelled))
+                if Arc::ptr_eq(cancelled, attempt) && !cancelled.load(Ordering::Acquire) =>
+            {
                 sessions.insert(
                     session_id.to_string(),
                     SftpHandle::Connected {
                         sender,
+                        cancelled: attempt.clone(),
                         auth: Box::new(auth),
                     },
                 );
@@ -106,31 +110,42 @@ impl SftpSessionManager {
     }
 
     pub(super) fn disconnect(&self, session_id: &str) -> Result<(), String> {
-        let handle = self
+        let mut sessions = self
             .sessions
             .lock()
-            .map_err(|_| "SFTP 会话状态不可用".to_string())?
+            .map_err(|_| "SFTP 会话状态不可用".to_string())?;
+        let handle = sessions
             .remove(session_id)
             .ok_or_else(|| "SFTP 会话不存在或已关闭".to_string())?;
-        self.cancel_session_transfers(session_id);
-        self.clear_upload_connections(session_id);
+        // Dropping the sender wakes the idle worker. Its cleanup must never
+        // remove a new connection that reused the same terminal session id.
         match handle {
-            SftpHandle::Connecting(cancelled) => {
+            SftpHandle::Connecting(cancelled) | SftpHandle::Connected { cancelled, .. } => {
                 cancelled.store(true, Ordering::Release);
-                Ok(())
             }
-            SftpHandle::Connected { sender, .. } => sender
-                .send(SftpCommand::Close)
-                .map_err(|_| "SFTP 会话已停止".to_string()),
         }
+        self.cancel_session_transfers(session_id);
+        let pool = self
+            .upload_connections
+            .lock()
+            .ok()
+            .and_then(|mut pools| pools.remove(session_id));
+        drop(sessions);
+        if let Some(connections) = pool {
+            for connection in connections {
+                connection.shutdown();
+            }
+        }
+        Ok(())
     }
 
-    pub(super) fn remove(&self, session_id: &str) {
+    pub(super) fn remove_pending(&self, session_id: &str, attempt: &Arc<AtomicBool>) {
         if let Ok(mut sessions) = self.sessions.lock() {
-            sessions.remove(session_id);
+            if matches!(sessions.get(session_id), Some(SftpHandle::Connecting(current)) if Arc::ptr_eq(current, attempt))
+            {
+                sessions.remove(session_id);
+            }
         }
-        self.cancel_session_transfers(session_id);
-        self.clear_upload_connections(session_id);
     }
 
     pub(super) fn begin_transfer(
@@ -190,39 +205,22 @@ impl SftpSessionManager {
     pub(super) fn return_upload_connection(
         &self,
         session_id: &str,
+        cancelled: &AtomicBool,
         mut connection: UploadConnection,
     ) {
-        let connected = self.sessions.lock().ok().is_some_and(|sessions| {
-            matches!(sessions.get(session_id), Some(SftpHandle::Connected { .. }))
-        });
-        if !connected {
-            connection.shutdown();
-            return;
-        }
-        let Ok(mut connections) = self.upload_connections.lock() else {
-            connection.shutdown();
-            return;
-        };
-        let pool = connections.entry(session_id.to_string()).or_default();
-        if pool.len() >= MAX_REUSABLE_UPLOAD_CONNECTIONS {
-            connection.shutdown();
-        } else {
-            connection.last_used_at = Instant::now();
-            pool.push(connection);
-        }
-    }
-
-    fn clear_upload_connections(&self, session_id: &str) {
-        let connections = self
-            .upload_connections
-            .lock()
-            .ok()
-            .and_then(|mut pools| pools.remove(session_id));
-        if let Some(connections) = connections {
-            for connection in connections {
-                connection.shutdown();
+        if let Ok(mut connections) = self.upload_connections.lock() {
+            // Disconnect cancels transfers before detaching the pool. Never
+            // return an old upload to a replacement session with the same id.
+            if !cancelled.load(Ordering::Acquire) {
+                let pool = connections.entry(session_id.to_string()).or_default();
+                if pool.len() < MAX_REUSABLE_UPLOAD_CONNECTIONS {
+                    connection.last_used_at = Instant::now();
+                    pool.push(connection);
+                    return;
+                }
             }
         }
+        connection.shutdown();
     }
 
     fn cancel_session_transfers(&self, session_id: &str) {

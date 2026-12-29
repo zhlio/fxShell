@@ -172,7 +172,7 @@ function SshKeyEditorModal({
           </Form.Item>
         ) : sshKey ? (
           <Form.Item label="私钥">
-            <Input disabled value="FineShell 托管密钥" />
+            <Input disabled value="FXShell 托管密钥" />
           </Form.Item>
         ) : (
           <Form.Item
@@ -381,7 +381,7 @@ function SshKeySettings() {
             <Typography.Text bold>{sshKey.name}</Typography.Text>
             <Typography.Text type="secondary">
               {getSshKeySource(sshKey) === "managed"
-                ? "FineShell 托管"
+                ? "FXShell 托管"
                 : sshKey.privateKeyPath}
             </Typography.Text>
           </div>

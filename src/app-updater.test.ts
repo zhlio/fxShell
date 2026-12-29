@@ -13,8 +13,8 @@ import {
 } from "./app-updater";
 
 afterEach(() => {
-  window.localStorage.removeItem("fineshell:application-update");
-  window.localStorage.removeItem("fineshell:application-update-relaunch-focus");
+  window.localStorage.removeItem("fxshell:application-update");
+  window.localStorage.removeItem("fxshell:application-update-relaunch-focus");
 });
 
 describe("application updater helpers", () => {
@@ -61,7 +61,7 @@ describe("application updater helpers", () => {
 
   test("ignores update notices created for another installed version", () => {
     window.localStorage.setItem(
-      "fineshell:application-update",
+      "fxshell:application-update",
       JSON.stringify({
         currentVersion: "0.0.9",
         version: "0.1.0",
@@ -70,7 +70,7 @@ describe("application updater helpers", () => {
 
     expect(readApplicationUpdateNotice()).toBeNull();
     expect(
-      window.localStorage.getItem("fineshell:application-update"),
+      window.localStorage.getItem("fxshell:application-update"),
     ).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("application updater helpers", () => {
     expect(
       JSON.parse(
         window.localStorage.getItem(
-          "fineshell:application-update-relaunch-focus",
+          "fxshell:application-update-relaunch-focus",
         ) ?? "null",
       ),
     ).toEqual({ requestedAt: 1234, targetVersion: "0.2.0" });
@@ -94,7 +94,7 @@ describe("application updater helpers", () => {
     const calls: string[] = [];
     let focusChecks = 0;
     window.localStorage.setItem(
-      "fineshell:application-update-relaunch-focus",
+      "fxshell:application-update-relaunch-focus",
       JSON.stringify({
         requestedAt: Date.now(),
         targetVersion: packageMetadata.version,
@@ -139,14 +139,14 @@ describe("application updater helpers", () => {
     expect(requestUserAttention).not.toHaveBeenCalled();
     expect(
       window.localStorage.getItem(
-        "fineshell:application-update-relaunch-focus",
+        "fxshell:application-update-relaunch-focus",
       ),
     ).toBeNull();
   });
 
   test("ignores stale or mismatched relaunch focus requests", async () => {
     window.localStorage.setItem(
-      "fineshell:application-update-relaunch-focus",
+      "fxshell:application-update-relaunch-focus",
       JSON.stringify({ requestedAt: 1, targetVersion: "0.0.1" }),
     );
     const show = mock(async () => undefined);
@@ -163,7 +163,7 @@ describe("application updater helpers", () => {
     expect(show).not.toHaveBeenCalled();
     expect(
       window.localStorage.getItem(
-        "fineshell:application-update-relaunch-focus",
+        "fxshell:application-update-relaunch-focus",
       ),
     ).toBeNull();
   });

@@ -1,18 +1,22 @@
 # 发布流水线
 
-FineShell 将版本准备与跨平台构建拆成两个 GitHub Actions 工作流：
+FXShell 将版本准备与跨平台构建拆成两个 GitHub Actions 工作流：
 
 1. `Prepare Release` 根据 `patch`、`minor` 或 `major` 自动升级所有版本文件。
 2. 工作流将 `CHANGELOG.md` 的 `Unreleased` 内容归档到新版本，并创建 `fix/release-vX.Y.Z` Pull Request。
 3. 发布 PR 合并到 `main` 后，`Release` 自动校验版本和发布说明并创建 Draft Release。
-4. 工作流并行构建 macOS、Linux 和 Windows 安装包及更新签名。
-5. 工作流规范化并校验 `latest.json`，写入发布说明后公开 GitHub Release。
+4. 工作流并行构建 macOS、Linux 和 Windows 安装包。
+5. 所有平台构建成功后，工作流写入发布说明并公开 GitHub Release。
 
-客户端通过 GitHub Releases 的 `latest.json` 检查更新，并由 Tauri Updater 校验安装包签名。
+## 应用内更新已停用
+
+FXShell 仍保留更新协议及相关测试。默认配置没有更新公钥和清单地址。前端跳过启动检查、更新提示和线路测试，Rust 不加载更新和重启插件。发布工作流不上传更新清单或更新签名。
+
+恢复应用内更新时，应先为本仓库配置独立的签名密钥和公钥，再核对 Tauri 的 `plugins.updater`、`bundle.createUpdaterArtifacts`、窗口重启权限、Rust 端下载地址限制及工作流中的清单生成和校验。确认全部目标平台的签名验证通过后再开放客户端入口。
 
 ## GitHub 配置
 
-GitHub Actions 需要配置仓库密钥 `TAURI_SIGNING_PRIVATE_KEY`，用于生成可由客户端验证的更新签名。工作流使用仓库提供的 `GITHUB_TOKEN` 创建发布 PR、Release 和构建产物，无需额外访问令牌。
+工作流使用仓库提供的 `GITHUB_TOKEN` 创建发布 PR、Release 和构建产物，无需额外访问令牌。
 
 仓库的 Actions 设置需要允许 GitHub Actions 创建 Pull Request。`main` 分支保护继续负责审核发布 PR，工作流不会直接向 `main` 提交。
 
@@ -47,4 +51,3 @@ GitHub Actions 需要配置仓库密钥 `TAURI_SIGNING_PRIVATE_KEY`，用于生�
 - 创建发布 PR 失败：确认仓库已允许 GitHub Actions 创建 Pull Request；工作流推送的发布分支可用于手动创建 PR。
 - 单个平台偶发失败：在 GitHub Actions 中重跑失败任务。
 - 发布构建失败：修复后发布新版本；未公开的 Draft Release 可以手动删除。
-- 更新清单校验失败：检查构建矩阵是否生成全部平台包，以及下载地址是否指向当前版本的 GitHub Release。

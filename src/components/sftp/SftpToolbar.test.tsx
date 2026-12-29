@@ -10,6 +10,7 @@ function renderToolbar() {
     onNavigate,
     ...render(
       <SftpToolbar
+        autoRefreshIntervalSeconds={15}
         bookmarks={[]}
         clipboardEntryCount={0}
         connected

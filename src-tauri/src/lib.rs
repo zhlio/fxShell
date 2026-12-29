@@ -13,6 +13,11 @@ mod credentials;
 mod diagnostics;
 mod dynamic_forward;
 mod external_edit;
+#[cfg(desktop)]
+mod legacy_import;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod legacy_ssh;
+mod legacy_storage;
 mod local_files;
 mod managed_keys;
 mod monitor;
@@ -30,22 +35,20 @@ mod updater;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let log_target = tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
-        file_name: Some("fineshell".into()),
+        file_name: Some("fxshell".into()),
     })
-    .filter(|metadata| metadata.target().starts_with("fineshell"));
-    let mut log_builder = tauri_plugin_log::Builder::new()
+    .filter(|metadata| metadata.target().starts_with("fxshell"));
+    let log_builder = tauri_plugin_log::Builder::new()
         .clear_targets()
         .target(log_target)
         .level(log::LevelFilter::Trace)
         .max_file_size(2 * 1024 * 1024)
         .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5));
     #[cfg(debug_assertions)]
-    {
-        log_builder = log_builder.target(
-            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout)
-                .filter(|metadata| metadata.target().starts_with("fineshell")),
-        );
-    }
+    let log_builder = log_builder.target(
+        tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout)
+            .filter(|metadata| metadata.target().starts_with("fxshell")),
+    );
 
     let builder = tauri::Builder::default()
         .manage(ai::AiRequestManager::default())
@@ -59,15 +62,14 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(log_builder.build());
 
     #[cfg(desktop)]
-    let builder = builder
-        .manage(updater::ApplicationUpdateManager::default())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder.manage(legacy_import::ImportState::default());
 
     let builder = builder.setup(|app| {
+        #[cfg(desktop)]
+        updater::initialize(app)?;
         managed_keys::initialize(app.handle()).map_err(std::io::Error::other)?;
         agent::initialize(app.handle()).map_err(std::io::Error::other)?;
         diagnostics::record_startup(app.handle());
@@ -97,6 +99,10 @@ pub fn run() {
             updater::application_update_close,
             #[cfg(desktop)]
             updater::application_update_test_route,
+            #[cfg(desktop)]
+            legacy_import::import_legacy_profile,
+            #[cfg(desktop)]
+            legacy_import::complete_legacy_import,
             config_files::read_config_file,
             config_files::write_config_file,
             cloud_backup::cloud_backup_store_s3_credentials,

@@ -18,8 +18,8 @@ import {
   IconRefresh,
 } from "@arco-design/web-react/icon";
 import {
-  FINESHELL_LICENSE_URL,
-  FINESHELL_REPOSITORY_URL,
+  FXSHELL_LICENSE_URL,
+  FXSHELL_REPOSITORY_URL,
   applicationUpdater,
   formatUpdateBytes,
   isApplicationUpdateInstalling,
@@ -249,7 +249,7 @@ function AboutSettings({
       onOk: () => {
         void downloadAndInstall(update);
       },
-      title: `安装 FineShell ${update.version}？`,
+      title: `安装 FXShell ${update.version}？`,
     });
   };
 
@@ -287,10 +287,10 @@ function AboutSettings({
       <Typography.Title heading={5}>关于</Typography.Title>
 
       <div className="about-product">
-        <img alt="FineShell" className="about-product-logo" src="/app-icon.png" />
+        <img alt="FXShell" className="about-product-logo" src="/app-icon.png" />
         <div className="about-product-copy">
           <Typography.Title heading={4}>
-            {applicationInfo?.name ?? "FineShell"}
+            {applicationInfo?.name ?? "FXShell"}
           </Typography.Title>
           <Typography.Text type="secondary">
             跨平台 SSH 与 SFTP 客户端
@@ -324,156 +324,158 @@ function AboutSettings({
       <Space className="about-links" size="small">
         <Button
           icon={<IconGithub />}
-          onClick={() => void openApplicationUrl(FINESHELL_REPOSITORY_URL)}
+          onClick={() => void openApplicationUrl(FXSHELL_REPOSITORY_URL)}
           type="text"
         >
           GitHub
         </Button>
         <Button
           icon={<IconFile />}
-          onClick={() => void openApplicationUrl(FINESHELL_LICENSE_URL)}
+          onClick={() => void openApplicationUrl(FXSHELL_LICENSE_URL)}
           type="text"
         >
           开源许可
         </Button>
       </Space>
 
-      <section className="about-update-section">
-        {settings && updateSetting && (
-          <div className="about-update-route">
-            <Typography.Title heading={6}>更新线路</Typography.Title>
-            <div className="about-update-route-controls">
-              <Select
-                aria-label="更新线路"
-                disabled={status === "downloading" || status === "restarting"}
-                onChange={(value) => updateSetting("githubMirrorRoute", value)}
-                value={settings.githubMirrorRoute}
+      {(updater.canInstallUpdates || updater.canTestRoutes) && (
+        <section className="about-update-section">
+          {settings && updateSetting && (
+            <div className="about-update-route">
+              <Typography.Title heading={6}>更新线路</Typography.Title>
+              <div className="about-update-route-controls">
+                <Select
+                  aria-label="更新线路"
+                  disabled={status === "downloading" || status === "restarting"}
+                  onChange={(value) => updateSetting("githubMirrorRoute", value)}
+                  value={settings.githubMirrorRoute}
+                >
+                  <Select.Option value="auto">自动选择（推荐）</Select.Option>
+                  <Select.Option value="direct">GitHub 直连</Select.Option>
+                  <Select.Option value="gh-proxy.com">gh-proxy.com</Select.Option>
+                  <Select.Option value="ghproxy.net">ghproxy.net</Select.Option>
+                  <Select.Option value="custom">自定义镜像</Select.Option>
+                </Select>
+                <Button
+                  disabled={
+                    !updater.canTestRoutes ||
+                    (settings.githubMirrorRoute === "custom" &&
+                      !settings.githubMirrorCustomUrl.trim())
+                  }
+                  loading={testingRoute}
+                  onClick={() => void testUpdateRoute()}
+                >
+                  测试线路
+                </Button>
+              </div>
+              {settings.githubMirrorRoute === "custom" && (
+                <Input
+                  aria-label="自定义镜像地址"
+                  disabled={status === "downloading" || status === "restarting"}
+                  onChange={(value) =>
+                    updateSetting("githubMirrorCustomUrl", value)
+                  }
+                  placeholder="https://mirror.example.com/"
+                  value={settings.githubMirrorCustomUrl}
+                />
+              )}
+              <Typography.Text type="secondary">
+                镜像线路由第三方提供；不可用时会自动回退 GitHub 直连。
+              </Typography.Text>
+            </div>
+          )}
+
+          <div className="about-update-heading">
+            <div>
+              <Typography.Title heading={6}>软件更新</Typography.Title>
+            </div>
+            {availableUpdate &&
+            (status === "available" || status === "error") ? (
+              <Button
+                icon={<IconDownload />}
+                onClick={confirmInstallation}
+                type="primary"
               >
-                <Select.Option value="auto">自动选择（推荐）</Select.Option>
-                <Select.Option value="direct">GitHub 直连</Select.Option>
-                <Select.Option value="gh-proxy.com">gh-proxy.com</Select.Option>
-                <Select.Option value="ghproxy.net">ghproxy.net</Select.Option>
-                <Select.Option value="custom">自定义镜像</Select.Option>
-              </Select>
+                下载并安装
+              </Button>
+            ) : (
               <Button
                 disabled={
-                  !updater.canTestRoutes ||
-                  (settings.githubMirrorRoute === "custom" &&
-                    !settings.githubMirrorCustomUrl.trim())
+                  !updater.canInstallUpdates ||
+                  status === "downloading" ||
+                  status === "restarting"
                 }
-                loading={testingRoute}
-                onClick={() => void testUpdateRoute()}
+                icon={<IconRefresh />}
+                loading={status === "checking"}
+                onClick={() => void checkForUpdate()}
               >
-                测试线路
+                检查更新
               </Button>
-            </div>
-            {settings.githubMirrorRoute === "custom" && (
-              <Input
-                aria-label="自定义镜像地址"
-                disabled={status === "downloading" || status === "restarting"}
-                onChange={(value) =>
-                  updateSetting("githubMirrorCustomUrl", value)
-                }
-                placeholder="https://mirror.example.com/"
-                value={settings.githubMirrorCustomUrl}
-              />
             )}
-            <Typography.Text type="secondary">
-              镜像线路由第三方提供；不可用时会自动回退 GitHub 直连。
-            </Typography.Text>
           </div>
-        )}
 
-        <div className="about-update-heading">
-          <div>
-            <Typography.Title heading={6}>软件更新</Typography.Title>
-          </div>
-          {availableUpdate &&
-          (status === "available" || status === "error") ? (
-            <Button
-              icon={<IconDownload />}
-              onClick={confirmInstallation}
-              type="primary"
-            >
-              下载并安装
-            </Button>
-          ) : (
-            <Button
-              disabled={
-                !updater.canInstallUpdates ||
-                status === "downloading" ||
-                status === "restarting"
-              }
-              icon={<IconRefresh />}
-              loading={status === "checking"}
-              onClick={() => void checkForUpdate()}
-            >
-              检查更新
-            </Button>
+          {!updater.canInstallUpdates && (
+            <Alert
+              content="开发模式不支持安装更新，请使用正式安装包测试。"
+              type="info"
+            />
           )}
-        </div>
 
-        {!updater.canInstallUpdates && (
-          <Alert
-            content="开发模式不支持安装更新，请使用正式安装包测试。"
-            type="info"
-          />
-        )}
+          {status === "latest" && (
+            <Alert content="当前已是最新版本。" type="success" />
+          )}
 
-        {status === "latest" && (
-          <Alert content="当前已是最新版本。" type="success" />
-        )}
-
-        {showUpdateSummary && updateSummary && (
-          <div className="about-release">
-            <div className="about-release-heading">
-              <Typography.Text bold>
-                发现新版本 v{updateSummary.version}
-              </Typography.Text>
-              {releaseDate(updateSummary.date) && (
-                <Typography.Text type="secondary">
-                  {releaseDate(updateSummary.date)}
+          {showUpdateSummary && updateSummary && (
+            <div className="about-release">
+              <div className="about-release-heading">
+                <Typography.Text bold>
+                  发现新版本 v{updateSummary.version}
                 </Typography.Text>
+                {releaseDate(updateSummary.date) && (
+                  <Typography.Text type="secondary">
+                    {releaseDate(updateSummary.date)}
+                  </Typography.Text>
+                )}
+              </div>
+              {updateSummary.body && (
+                <ReleaseNotesMarkdown className="about-release-notes">
+                  {updateSummary.body}
+                </ReleaseNotesMarkdown>
               )}
             </div>
-            {updateSummary.body && (
-              <ReleaseNotesMarkdown className="about-release-notes">
-                {updateSummary.body}
-              </ReleaseNotesMarkdown>
-            )}
-          </div>
-        )}
+          )}
 
-        {status === "downloading" && (
-          <div className="about-download-progress">
-            <div className="about-download-meta">
-              <Typography.Text>
-                正在下载更新{downloadRoute ? ` · ${downloadRoute}` : ""}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                {formatUpdateBytes(downloadedBytes)}
-                {totalBytes > 0 ? ` / ${formatUpdateBytes(totalBytes)}` : ""}
-              </Typography.Text>
+          {status === "downloading" && (
+            <div className="about-download-progress">
+              <div className="about-download-meta">
+                <Typography.Text>
+                  正在下载更新{downloadRoute ? ` · ${downloadRoute}` : ""}
+                </Typography.Text>
+                <Typography.Text type="secondary">
+                  {formatUpdateBytes(downloadedBytes)}
+                  {totalBytes > 0 ? ` / ${formatUpdateBytes(totalBytes)}` : ""}
+                </Typography.Text>
+              </div>
+              {totalBytes > 0 ? (
+                <Progress percent={progressPercent} showText={false} />
+              ) : (
+                <Spin size={18} />
+              )}
             </div>
-            {totalBytes > 0 ? (
-              <Progress percent={progressPercent} showText={false} />
-            ) : (
-              <Spin size={18} />
-            )}
-          </div>
-        )}
+          )}
 
-        {status === "restarting" && (
-          <Alert content="更新已安装，正在重新启动 FineShell…" type="success" />
-        )}
+          {status === "restarting" && (
+            <Alert content="更新已安装，正在重新启动 FXShell…" type="success" />
+          )}
 
-        {status === "error" && (
-          <Alert
-            content={updateError || "更新失败，请稍后重试。"}
-            type="error"
-          />
-        )}
-      </section>
+          {status === "error" && (
+            <Alert
+              content={updateError || "更新失败，请稍后重试。"}
+              type="error"
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-const SSH_PASSWORD_SERVICE: &str = "com.fineshell.app.ssh";
-const SSH_PRIVATE_KEY_PASSPHRASE_SERVICE: &str = "com.fineshell.app.ssh-key-passphrase";
-const PROXY_PASSWORD_SERVICE: &str = "com.fineshell.app.proxy";
-const AI_API_KEY_SERVICE: &str = "com.fineshell.app.ai-api-key";
+pub(crate) const SSH_PASSWORD_SERVICE: &str = "io.github.zhlio.fxshell.ssh";
+pub(crate) const SSH_PRIVATE_KEY_PASSPHRASE_SERVICE: &str =
+    "io.github.zhlio.fxshell.ssh-key-passphrase";
+pub(crate) const PROXY_PASSWORD_SERVICE: &str = "io.github.zhlio.fxshell.proxy";
+const AI_API_KEY_SERVICE: &str = "io.github.zhlio.fxshell.ai-api-key";
 const AI_API_KEY_ACCOUNT: &str = "default";
 
 #[derive(serde::Deserialize)]

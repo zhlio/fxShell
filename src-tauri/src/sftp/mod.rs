@@ -35,12 +35,21 @@ const TRANSFER_SOCKET_WAIT: Duration = Duration::from_millis(100);
 const TRANSFER_UNDIRECTED_RETRY_DELAY: Duration = Duration::from_millis(1);
 const TRANSFER_PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const TRANSFER_SESSION_TIMEOUT_MS: u32 = 120_000;
-const TRANSFER_CONNECTION_HEALTH_TIMEOUT_MS: u32 = 3_000;
-const TRANSFER_CONNECTION_HEALTH_GRACE: Duration = Duration::from_secs(5);
+const CONNECTION_HEALTH_TIMEOUT_MS: u32 = 3_000;
+const CONNECTION_HEALTH_GRACE: Duration = Duration::from_secs(5);
+const CONNECTION_SHUTDOWN_TIMEOUT_MS: u32 = 250;
 const MAX_REUSABLE_UPLOAD_CONNECTIONS: usize = 2;
 const TRANSFER_CANCELLED_ERROR: &str = "传输已取消";
 pub(crate) const REMOTE_TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const REMOTE_TEXT_CONFLICT_ERROR: &str = "远程文件已被其他程序修改";
+
+fn probe_sftp_channel(session: &Session, sftp: &Sftp) -> bool {
+    let timeout = session.timeout();
+    session.set_timeout(CONNECTION_HEALTH_TIMEOUT_MS);
+    let healthy = sftp.realpath(Path::new(".")).is_ok();
+    session.set_timeout(timeout);
+    healthy
+}
 
 pub(super) struct UploadConnection {
     session: Session,
@@ -51,21 +60,18 @@ pub(super) struct UploadConnection {
 
 impl UploadConnection {
     fn is_healthy(&self) -> bool {
-        if self.last_used_at.elapsed() <= TRANSFER_CONNECTION_HEALTH_GRACE {
+        if self.last_used_at.elapsed() <= CONNECTION_HEALTH_GRACE {
             return true;
         }
-        self.session
-            .set_timeout(TRANSFER_CONNECTION_HEALTH_TIMEOUT_MS);
-        let healthy = self.sftp.realpath(Path::new(".")).is_ok();
-        self.session.set_timeout(TRANSFER_SESSION_TIMEOUT_MS);
-        healthy
+        probe_sftp_channel(&self.session, &self.sftp)
     }
 
     fn shutdown(mut self) {
+        self.session.set_timeout(CONNECTION_SHUTDOWN_TIMEOUT_MS);
         let _ = self.sftp.shutdown();
         let _ = self
             .session
-            .disconnect(None, "FineShell upload connection closed", None);
+            .disconnect(None, "FXShell upload connection closed", None);
     }
 }
 
@@ -249,7 +255,6 @@ enum SftpCommand {
         request: AiSftpFileOperationRequest,
         reply: Sender<Result<AiSftpFileOperationResult, String>>,
     },
-    Close,
 }
 
 #[derive(Clone)]
@@ -257,6 +262,7 @@ enum SftpHandle {
     Connecting(Arc<AtomicBool>),
     Connected {
         sender: Sender<SftpCommand>,
+        cancelled: Arc<AtomicBool>,
         auth: Box<SshAuthConfig>,
     },
 }

@@ -34,7 +34,7 @@ describe("release version validation", () => {
     expect(
       cargoPackageVersion(`
 [package]
-name = "fineshell"
+name = "fxshell"
 version = "1.2.3"
 
 [dependencies]

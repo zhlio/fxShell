@@ -45,6 +45,7 @@ import {
   setRemotePathBookmark,
 } from "../sftp-utils";
 import {
+  isTerminalSessionInterrupted,
   isTerminalSessionOperational,
   jumpHostRequest,
   sshCredentialId,
@@ -89,6 +90,7 @@ import {
 type BrowserStatus = "idle" | "connecting" | "loading" | "ready" | "failed";
 interface BrowserState {
   status: BrowserStatus;
+  hasLoadedDirectory?: boolean;
   path: string;
   inputPath: string;
   entries: SftpEntry[];
@@ -96,12 +98,12 @@ interface BrowserState {
 }
 
 interface SftpPanelProps {
+  autoRefreshIntervalSeconds: number;
   confirmFileDelete: boolean;
   externalEditorName: string;
   externalEditorPath: string;
   sftpUploadRetryAttempts: number;
   onCurrentPathChange: (sessionId: string | null, path: string) => void;
-  onReconnect: () => void;
   onSendFilesToAi: (
     sessionId: string,
     files: AiRemoteFileContext[],
@@ -144,12 +146,12 @@ function ExternalEditStatusIcon({ edit }: { edit: ExternalEditPayload }) {
 }
 
 function SftpPanel({
+  autoRefreshIntervalSeconds,
   confirmFileDelete,
   externalEditorName,
   externalEditorPath,
   sftpUploadRetryAttempts,
   onCurrentPathChange,
-  onReconnect,
   onSendFilesToAi,
   onSendSelectionToAi,
   refreshRequest,
@@ -166,7 +168,8 @@ function SftpPanel({
   }>();
   const [retryingSessionId, setRetryingSessionId] = useState<string>();
   const [selectedEntryKeys, setSelectedEntryKeys] = useState<string[]>([]);
-  const connectingRef = useRef(new Set<string>());
+  const connectingRef = useRef(new Map<string, symbol>());
+  const directoryRequestsRef = useRef(new Map<string, symbol>());
   const connectedHomesRef = useRef(new Map<string, string>());
   const handledRefreshRequestsRef = useRef<Record<string, number>>({});
   const handledTerminalDirectoryRevisionsRef = useRef(
@@ -201,19 +204,41 @@ function SftpPanel({
   );
 
   const loadDirectory = useCallback(
-    async (sessionId: string, path: string, initial = false) => {
-      updateBrowser(sessionId, {
-        status: initial ? "connecting" : "loading",
-        inputPath: path,
-        error: undefined,
-      });
+    async function load(
+      sessionId: string,
+      path: string,
+      {
+        homeDir,
+        autoRefresh,
+      }: { homeDir?: string; autoRefresh?: AbortSignal } = {},
+    ): Promise<void> {
+      const requests = directoryRequestsRef.current;
+      if (autoRefresh && requests.has(sessionId)) return;
+      const request = Symbol();
+      const isCurrent = () =>
+        requests.get(sessionId) === request && !autoRefresh?.aborted;
+      requests.set(sessionId, request);
+      if (!autoRefresh) {
+        updateBrowser(sessionId, {
+          status: homeDir ? "connecting" : "loading",
+          inputPath: path,
+          error: undefined,
+        });
+      }
       try {
         const result = await invoke<SftpListResult>("sftp_list", {
           sessionId,
           path,
         });
+        if (!isCurrent()) return;
+        if (autoRefresh) {
+          // Keep the table and path editor mounted without recording a visit.
+          updateBrowser(sessionId, { entries: result.entries });
+          return;
+        }
         updateBrowser(sessionId, {
           status: "ready",
+          hasLoadedDirectory: true,
           path: result.path,
           inputPath: result.path,
           entries: result.entries,
@@ -222,8 +247,19 @@ function SftpPanel({
         const hostId = sessionHostIdsRef.current.get(sessionId);
         if (hostId) recordVisitedPath(hostId, result.path);
       } catch (error) {
+        if (!isCurrent()) return;
         const message = commandErrorMessage(error);
-        if (initial) {
+        if (isSftpSessionFailure(message)) {
+          connectedHomesRef.current.delete(sessionId);
+          updateBrowser(sessionId, { status: "failed", error: message });
+        } else if (autoRefresh) {
+          // Report directory errors on manual refresh only.
+          return;
+        } else if (homeDir && homeDir !== path) {
+          // The previous directory may have been removed while disconnected.
+          Message.warning(message);
+          await load(sessionId, homeDir, { homeDir });
+        } else if (homeDir) {
           updateBrowser(sessionId, { status: "failed", error: message });
         } else {
           setBrowsers((current) => {
@@ -240,15 +276,21 @@ function SftpPanel({
           });
           Message.error(message);
         }
+      } finally {
+        if (requests.get(sessionId) === request) requests.delete(sessionId);
       }
     },
     [recordVisitedPath, updateBrowser],
   );
 
   const connectAndLoad = useCallback(
-    async (currentSession: TerminalSession) => {
-      if (connectingRef.current.has(currentSession.id)) return;
-      connectingRef.current.add(currentSession.id);
+    async (currentSession: TerminalSession, retry = false) => {
+      const attempts = connectingRef.current;
+      if (attempts.has(currentSession.id)) return;
+      const attempt = Symbol();
+      const isCurrent = () => attempts.get(currentSession.id) === attempt;
+      attempts.set(currentSession.id, attempt);
+      const previous = browsersRef.current[currentSession.id];
       updateBrowser(currentSession.id, {
         status: "connecting",
         error: undefined,
@@ -259,6 +301,13 @@ function SftpPanel({
           throw new Error("SFTP 仅在桌面应用中可用");
         }
 
+        if (retry) {
+          connectedHomesRef.current.delete(currentSession.id);
+          await invoke("sftp_disconnect", { sessionId: currentSession.id }).catch(
+            () => undefined,
+          );
+          if (!isCurrent()) return;
+        }
         let homeDir = connectedHomesRef.current.get(currentSession.id);
         if (!homeDir) {
           const result = await invoke<SftpConnectResult>("sftp_connect", {
@@ -280,17 +329,20 @@ function SftpPanel({
               jumpHost: jumpHostRequest(currentSession.jumpHost),
             },
           });
+          if (!isCurrent()) return;
           homeDir = result.homeDir;
           connectedHomesRef.current.set(currentSession.id, homeDir);
         }
-        await loadDirectory(currentSession.id, homeDir, true);
+        const path = previous?.hasLoadedDirectory ? previous.path : homeDir;
+        await loadDirectory(currentSession.id, path, { homeDir });
       } catch (error) {
+        if (!isCurrent()) return;
         updateBrowser(currentSession.id, {
           status: "failed",
           error: commandErrorMessage(error),
         });
       } finally {
-        connectingRef.current.delete(currentSession.id);
+        if (isCurrent()) attempts.delete(currentSession.id);
       }
     },
     [loadDirectory, updateBrowser],
@@ -347,6 +399,8 @@ function SftpPanel({
     sessionId: session?.id,
   });
 
+  const sessionUnavailable = isTerminalSessionInterrupted(session?.status);
+
   useEffect(() => {
     if (!session) return;
 
@@ -358,12 +412,15 @@ function SftpPanel({
       return;
     }
 
+    if (sessionUnavailable) setTransferDrawerVisible(false);
     if (
       connectedHomesRef.current.has(session.id) ||
-      connectingRef.current.has(session.id)
+      connectingRef.current.has(session.id) ||
+      browsers[session.id]?.status === "failed"
     ) {
       connectedHomesRef.current.delete(session.id);
       connectingRef.current.delete(session.id);
+      directoryRequestsRef.current.delete(session.id);
       void invoke("sftp_disconnect", { sessionId: session.id }).catch(
         () => undefined,
       );
@@ -381,46 +438,64 @@ function SftpPanel({
     clearClipboard,
     connectAndLoad,
     session,
+    sessionUnavailable,
     updateBrowser,
   ]);
-
-  useEffect(() => {
-    if (!session || refreshRequest <= 0) return;
-    if (
-      (handledRefreshRequestsRef.current[session.id] ?? 0) >= refreshRequest
-    ) {
-      return;
-    }
-    const browser = browsers[session.id];
-    if (!browser || browser.status !== "ready") return;
-    handledRefreshRequestsRef.current[session.id] = refreshRequest;
-    void loadDirectory(session.id, browser.path);
-  }, [browsers, loadDirectory, refreshRequest, session]);
 
   const browser = session ? (browsers[session.id] ?? INITIAL_BROWSER) : null;
   const connected = Boolean(
     session && isTerminalSessionOperational(session.status),
   );
   const ready = Boolean(connected && browser?.status === "ready");
+  const sessionId = session?.id;
+  const directory = browser?.path;
+
+  useEffect(() => {
+    if (
+      !ready ||
+      !sessionId ||
+      !directory ||
+      operationLoading ||
+      autoRefreshIntervalSeconds <= 0
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void loadDirectory(sessionId, directory, {
+        autoRefresh: controller.signal,
+      });
+    }, autoRefreshIntervalSeconds * 1_000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [
+    autoRefreshIntervalSeconds,
+    directory,
+    loadDirectory,
+    operationLoading,
+    ready,
+    sessionId,
+  ]);
+
+  useEffect(() => {
+    if (!session || !ready || !browser || refreshRequest <= 0) return;
+    if (
+      (handledRefreshRequestsRef.current[session.id] ?? 0) >= refreshRequest
+    ) {
+      return;
+    }
+    handledRefreshRequestsRef.current[session.id] = refreshRequest;
+    void loadDirectory(session.id, browser.path);
+  }, [browser, loadDirectory, ready, refreshRequest, session]);
+
   const busy =
     browser?.status === "connecting" || browser?.status === "loading";
   const sftpReconnecting = retryingSessionId === session?.id;
-  const reconnecting = session?.status === "reconnecting" || sftpReconnecting;
-  const sessionUnavailable = Boolean(
-    session &&
-    (session.status === "failed" ||
-      session.status === "disconnected" ||
-      reconnecting),
-  );
-  const sftpUnavailable = Boolean(connected && browser?.status === "failed");
-  const connectionUnavailable = sessionUnavailable || sftpUnavailable;
-  const connectionDescription = sftpReconnecting
-    ? "正在重新连接 SFTP"
-    : reconnecting
-      ? "正在重新连接服务器"
-      : sftpUnavailable
-        ? browser?.error || "SFTP 连接失败"
-        : session?.error || "服务器连接已断开";
+  const sftpUnavailable =
+    connected && (browser?.status === "failed" || sftpReconnecting);
   const {
     closeCreateDialog,
     closePermissionsDialog,
@@ -516,7 +591,7 @@ function SftpPanel({
       handledTerminalDirectoryRevisionsRef.current.delete(session.id);
       return;
     }
-    if (browser?.status !== "ready") return;
+    if (!ready || !browser) return;
     if (
       handledTerminalDirectoryRevisionsRef.current.get(session.id) ===
       terminalDirectory.revision
@@ -532,8 +607,8 @@ function SftpPanel({
     }
   }, [
     browser?.path,
-    browser?.status,
     loadDirectory,
+    ready,
     session,
     terminalDirectory,
   ]);
@@ -623,7 +698,7 @@ function SftpPanel({
   }
 
   function navigateToPath(path: string) {
-    if (!session || !path.trim()) return;
+    if (!session || !ready || !path.trim()) return;
     void loadDirectory(session.id, path.trim());
   }
 
@@ -991,12 +1066,7 @@ function SftpPanel({
     if (!session) return;
     setRetryingSessionId(session.id);
     try {
-      connectedHomesRef.current.delete(session.id);
-      await invoke("sftp_disconnect", { sessionId: session.id }).catch(
-        () => undefined,
-      );
-      updateBrowser(session.id, { status: "idle", error: undefined });
-      await connectAndLoad(session);
+      await connectAndLoad(session, true);
     } finally {
       setRetryingSessionId((current) =>
         current === session.id ? undefined : current,
@@ -1011,6 +1081,8 @@ function SftpPanel({
 
   return (
     <section
+      {...(sessionUnavailable ? { inert: "" } : {})}
+      aria-disabled={sessionUnavailable || undefined}
       aria-label="文件管理"
       className="panel sftp-panel"
       onPointerDownCapture={focusFilePanelForShortcut}
@@ -1019,6 +1091,7 @@ function SftpPanel({
     >
       <SftpToolbar
         aiFileReadProgress={aiFileReadProgress}
+        autoRefreshIntervalSeconds={autoRefreshIntervalSeconds}
         bookmarks={currentLocation.bookmarks}
         clipboardEntryCount={currentClipboard?.entries.length ?? 0}
         connected={Boolean(connected)}
@@ -1033,7 +1106,9 @@ function SftpPanel({
           session && updateBrowser(session.id, { inputPath: value })
         }
         onNavigate={navigateToPath}
-        onOpenTransfers={() => setTransferDrawerVisible(true)}
+        onOpenTransfers={
+          sessionUnavailable ? undefined : () => setTransferDrawerVisible(true)
+        }
         onPaste={() => {
           if (browser && currentClipboard) {
             void requestPaste(browser.path, currentClipboard);
@@ -1145,13 +1220,15 @@ function SftpPanel({
                 )}
               </div>
             )}
-            {connectionUnavailable && (
+            {sftpUnavailable && (
               <ConnectionStatusOverlay
-                description={connectionDescription}
-                onReconnect={
-                  sftpUnavailable ? () => void retryConnection() : onReconnect
+                description={
+                  sftpReconnecting
+                    ? "正在重新连接 SFTP"
+                    : browser?.error || "SFTP 连接失败"
                 }
-                reconnecting={reconnecting}
+                onReconnect={() => void retryConnection()}
+                reconnecting={sftpReconnecting}
               />
             )}
           </div>

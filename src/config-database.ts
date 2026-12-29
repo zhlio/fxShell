@@ -1,4 +1,6 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { withHostDefaults } from "./host-storage";
+import { LEGACY_STORAGE } from "./legacy-storage";
 import {
   DEFAULT_APP_SETTINGS,
   sanitizeAppSettings,
@@ -40,12 +42,13 @@ import {
   type CredentialReferenceRecord,
 } from "./credential-registry";
 
-const DATABASE_NAME = "fineshell.config";
+const DATABASE_NAME = "fxshell.config";
 const DATABASE_VERSION = 1;
 const CONFIGURATION_STORE = "configuration";
 const CONFIGURATION_ID = "primary";
-const HOSTS_STORAGE_KEY = "fineshell.hosts";
-const HISTORY_STORAGE_KEY = "fineshell.connection-history";
+const HOSTS_STORAGE_KEY = "fxshell.hosts";
+const HISTORY_STORAGE_KEY = "fxshell.connection-history";
+const EXPORT_FORMAT = "fxshell-config";
 
 export const CONFIGURATION_SCHEMA_VERSION = 18;
 export const CONFIGURATION_EXPORT_VERSION = 15;
@@ -76,7 +79,7 @@ export interface DeletedHostRecord {
   expiresAt: string;
 }
 
-export interface FineShellConfiguration {
+export interface FXShellConfiguration {
   id: typeof CONFIGURATION_ID;
   schemaVersion: typeof CONFIGURATION_SCHEMA_VERSION;
   hosts: HostRecord[];
@@ -95,8 +98,8 @@ export interface FineShellConfiguration {
   updatedAt: string;
 }
 
-export interface FineShellConfigurationExport {
-  format: "fineshell-config";
+export interface FXShellConfigurationExport {
+  format: typeof EXPORT_FORMAT;
   schemaVersion: typeof CONFIGURATION_EXPORT_VERSION;
   exportedAt: string;
   hosts: HostRecord[];
@@ -572,7 +575,7 @@ export function migrateLegacyConfiguration(
   storedHosts: string | null,
   storedHistory: string | null,
   now = new Date().toISOString(),
-): FineShellConfiguration {
+): FXShellConfiguration {
   const hosts = sanitizeList(parseLegacyList(storedHosts), sanitizeHost);
   const history = applyConnectionHistoryPolicy(
     sanitizeList(parseLegacyList(storedHistory), sanitizeHistoryRecord),
@@ -599,13 +602,13 @@ export function migrateLegacyConfiguration(
   };
 }
 
-function normalizeConfiguration(value: unknown): FineShellConfiguration {
+export function normalizeConfiguration(value: unknown): FXShellConfiguration {
   if (!isRecord(value)) return migrateLegacyConfiguration(null, null);
   if (
     typeof value.schemaVersion === "number" &&
     value.schemaVersion > CONFIGURATION_SCHEMA_VERSION
   ) {
-    throw new Error("配置由更高版本的 FineShell 创建，当前版本无法读取");
+    throw new Error("配置由更高版本的 FXShell 创建，当前版本无法读取");
   }
 
   const hosts = sanitizeList(value.hosts, sanitizeHost);
@@ -650,7 +653,7 @@ function normalizeConfiguration(value: unknown): FineShellConfiguration {
 }
 
 export function createBackup(
-  configuration: FineShellConfiguration,
+  configuration: FXShellConfiguration,
   reason: string,
   now = new Date().toISOString(),
 ): ConfigurationBackup {
@@ -672,7 +675,7 @@ export function createBackup(
 
 export function serializeConfigurationExport(
   configuration: Pick<
-    FineShellConfiguration,
+    FXShellConfiguration,
     | "hosts"
     | "history"
     | "proxies"
@@ -686,8 +689,8 @@ export function serializeConfigurationExport(
   now = new Date().toISOString(),
 ) {
   const settings = sanitizeAppSettings(configuration.settings);
-  const exported: FineShellConfigurationExport = {
-    format: "fineshell-config",
+  const exported: FXShellConfigurationExport = {
+    format: EXPORT_FORMAT,
     schemaVersion: CONFIGURATION_EXPORT_VERSION,
     exportedAt: now,
     hosts: sanitizeList(configuration.hosts, sanitizeHost),
@@ -720,8 +723,11 @@ export function parseConfigurationExport(contents: string) {
   } catch {
     throw new Error("配置文件不是有效的 JSON");
   }
-  if (!isRecord(value) || value.format !== "fineshell-config") {
-    throw new Error("不是 FineShell 配置文件");
+  if (
+    !isRecord(value) ||
+    (value.format !== EXPORT_FORMAT && value.format !== LEGACY_STORAGE.configFormat)
+  ) {
+    throw new Error("不是 FXShell 配置文件");
   }
   if (
     typeof value.schemaVersion !== "number" ||
@@ -791,32 +797,38 @@ function openDatabase() {
   return databasePromise;
 }
 
-async function readConfigurationRecord(database: IDBDatabase) {
+export async function readConfigurationRecord(database: IDBDatabase) {
   const transaction = database.transaction(CONFIGURATION_STORE, "readonly");
-  const completed = transactionDone(transaction);
-  const value = await requestResult(
-    transaction.objectStore(CONFIGURATION_STORE).get(CONFIGURATION_ID),
-  );
-  await completed;
+  const [value] = await Promise.all([
+    requestResult(
+      transaction.objectStore(CONFIGURATION_STORE).get(CONFIGURATION_ID),
+    ),
+    transactionDone(transaction),
+  ]);
   return value;
 }
 
-async function writeConfigurationRecord(
+async function createConfigurationIfMissing(
   database: IDBDatabase,
-  configuration: FineShellConfiguration,
+  configuration: FXShellConfiguration,
 ) {
+  // The import dialog may have been open while another window saved a profile.
   const transaction = database.transaction(CONFIGURATION_STORE, "readwrite");
   const completed = transactionDone(transaction);
-  transaction.objectStore(CONFIGURATION_STORE).put(configuration);
+  const store = transaction.objectStore(CONFIGURATION_STORE);
+  const read = store.get(CONFIGURATION_ID);
+  read.onsuccess = () => {
+    if (read.result === undefined) store.add(configuration);
+  };
   await completed;
+  return read.result === undefined;
 }
 
 async function initializeConfiguration() {
   const database = await openDatabase();
   const stored = await readConfigurationRecord(database);
-  if (stored) {
-    const normalized = normalizeConfiguration(stored);
-    await writeConfigurationRecord(database, normalized);
+  if (stored !== undefined) {
+    normalizeConfiguration(stored);
     return;
   }
 
@@ -829,8 +841,16 @@ async function initializeConfiguration() {
     // Restricted webviews may deny localStorage access; an empty database is valid.
   }
 
+  if (import.meta.env.PROD && isTauri() && !legacyHosts && !legacyHistory) {
+    const { importLegacyProfile } = await import("./legacy-migration");
+    await importLegacyProfile((profile) =>
+      createConfigurationIfMissing(database, profile),
+    );
+    return;
+  }
+
   const migrated = migrateLegacyConfiguration(legacyHosts, legacyHistory);
-  await writeConfigurationRecord(database, migrated);
+  if (!(await createConfigurationIfMissing(database, migrated))) return;
 
   try {
     localStorage.removeItem(HOSTS_STORAGE_KEY);
@@ -840,8 +860,13 @@ async function initializeConfiguration() {
   }
 }
 
-async function ensureInitialized() {
-  initializationPromise ??= initializeConfiguration();
+export async function ensureInitialized() {
+  // Settings is a preloaded WebView on Windows. Both windows share storage,
+  // but each owns a different initializationPromise.
+  initializationPromise ??=
+    import.meta.env.PROD && isTauri() && navigator.locks
+      ? navigator.locks.request(DATABASE_NAME, initializeConfiguration)
+      : initializeConfiguration();
   await initializationPromise;
 }
 
@@ -852,18 +877,24 @@ export async function loadConfiguration() {
 }
 
 export async function updateConfiguration(
-  update: (current: FineShellConfiguration) => FineShellConfiguration,
+  update: (current: FXShellConfiguration) => FXShellConfiguration,
 ) {
   await ensureInitialized();
   const database = await openDatabase();
   const transaction = database.transaction(CONFIGURATION_STORE, "readwrite");
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(CONFIGURATION_STORE);
-  const current = normalizeConfiguration(
-    await requestResult(store.get(CONFIGURATION_ID)),
-  );
+  const stored = await requestResult(store.get(CONFIGURATION_ID));
+  const current = normalizeConfiguration(stored);
+  const updated = update(current);
+  // After an unsuccessful import, automatic trash cleanup must not create
+  // an empty primary record that would suppress the next startup's retry.
+  if (updated === current) {
+    await completed;
+    return current;
+  }
   const next = normalizeConfiguration({
-    ...update(current),
+    ...updated,
     id: CONFIGURATION_ID,
     schemaVersion: CONFIGURATION_SCHEMA_VERSION,
     updatedAt: new Date().toISOString(),

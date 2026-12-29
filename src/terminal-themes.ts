@@ -11,8 +11,8 @@ export const TERMINAL_THEMES: Record<
   TerminalColorScheme,
   TerminalThemeDefinition
 > = {
-  fineshellDark: {
-    label: "FineShell 深色",
+  fxshellDark: {
+    label: "FXShell 深色",
     swatch: "#191b20",
     theme: {
       background: "#191b20",

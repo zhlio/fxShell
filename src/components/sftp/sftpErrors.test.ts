@@ -1,5 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { isSftpUploadRetryableError } from "./sftpErrors";
+import { isSftpSessionFailure, isSftpUploadRetryableError } from "./sftpErrors";
+
+describe("SFTP session errors", () => {
+  test("recognizes channel loss reported by libssh2", () => {
+    expect(
+      isSftpSessionFailure("[Session(-9)] Timed out waiting on socket"),
+    ).toBe(true);
+    expect(
+      isSftpSessionFailure("[Session(-7)] Unable to send SYMLINK/READLINK command"),
+    ).toBe(true);
+    expect(isSftpSessionFailure("[SFTP(7)] Connection lost")).toBe(true);
+    expect(isSftpSessionFailure("[SFTP(3)] Permission denied")).toBe(false);
+    expect(isSftpSessionFailure("[SFTP(2)] No such file")).toBe(false);
+  });
+});
 
 describe("SFTP upload retry errors", () => {
   test("retries transient connection and remote write failures", () => {

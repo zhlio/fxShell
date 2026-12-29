@@ -51,14 +51,15 @@ import ServerProcessDrawer from "./ServerProcessDrawer";
 import PortForwardDrawer from "./PortForwardDrawer";
 import { commandErrorMessage } from "../tauri-protocol";
 import { createNetworkAiHandoff, type AiHandoffRequest } from "../ai-handoff";
-import ConnectionStatusOverlay from "./ConnectionStatusOverlay";
-import { isTerminalSessionOperational } from "../terminal-utils";
+import {
+  isTerminalSessionInterrupted,
+  isTerminalSessionOperational,
+} from "../terminal-utils";
 import { useResolvedAppearance } from "../hooks/useResolvedAppearance";
 
 interface ServerMonitorPanelProps {
   refreshIntervalSeconds: number;
   session: TerminalSession | null;
-  onReconnect: () => void;
   onSnapshotChange: (
     sessionId: string | null,
     snapshot: ServerMonitorSnapshot | null,
@@ -129,7 +130,6 @@ function tooltipRate(datum?: Record<string, unknown>) {
 function ServerMonitorPanel({
   refreshIntervalSeconds,
   session,
-  onReconnect,
   onSnapshotChange,
   onPortForwardStatusChange,
   onSendToAi,
@@ -466,21 +466,9 @@ function ServerMonitorPanel({
     [],
   );
 
-  const reconnecting = session?.status === "reconnecting";
+  const sessionUnavailable = isTerminalSessionInterrupted(session?.status);
   const suspect = session?.status === "suspect";
-  // A failed collection says nothing about the connection: the terminal may
-  // be fine while one sample timed out. Only the session status may offer to
-  // reconnect, which would interrupt whatever is running in the terminal.
-  const connectionUnavailable = Boolean(
-    session &&
-    (session.status === "failed" ||
-      session.status === "disconnected" ||
-      reconnecting),
-  );
   const collectionError = connected && !suspect ? error : undefined;
-  const connectionDescription = reconnecting
-    ? "正在重新连接服务器"
-    : session?.error || "服务器连接已断开";
   const sendNetworkToAi = () => {
     if (
       !session ||
@@ -502,7 +490,11 @@ function ServerMonitorPanel({
   };
 
   return (
-    <section className={`server-monitor${connected ? "" : " is-unavailable"}`}>
+    <section
+      {...(sessionUnavailable ? { inert: "" } : {})}
+      aria-disabled={sessionUnavailable || undefined}
+      className={`server-monitor${connected ? "" : " is-unavailable"}`}
+    >
       <div className="server-monitor-heading">
         <Typography.Text bold>服务器监控</Typography.Text>
         <Space size="mini">
@@ -529,7 +521,7 @@ function ServerMonitorPanel({
           <Tooltip content="端口转发">
             <Button
               aria-label="打开端口转发"
-              disabled={!session}
+              disabled={!session || sessionUnavailable}
               icon={<IconReply />}
               onClick={() => setPortForwardDrawerVisible(true)}
               size="mini"
@@ -969,13 +961,6 @@ function ServerMonitorPanel({
             visible={portForwardDrawerVisible}
           />
         </>
-      )}
-      {connectionUnavailable && (
-        <ConnectionStatusOverlay
-          description={connectionDescription}
-          onReconnect={onReconnect}
-          reconnecting={reconnecting}
-        />
       )}
     </section>
   );

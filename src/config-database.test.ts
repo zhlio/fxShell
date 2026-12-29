@@ -9,6 +9,7 @@ import {
   isDeletedHostExpired,
 } from "./configuration-mutations";
 import { DEFAULT_APP_SETTINGS } from "./app-settings";
+import { LEGACY_STORAGE } from "./legacy-storage";
 
 describe("migrateLegacyConfiguration", () => {
   test("migrates valid hosts and applies connection defaults", () => {
@@ -233,7 +234,7 @@ describe("configuration import and export", () => {
       "2026-07-22T00:00:00.000Z",
     );
 
-    expect(contents).toContain('"format": "fineshell-config"');
+    expect(contents).toContain('"format": "fxshell-config"');
     expect(contents).toContain('"hostSort": "manual"');
     expect(contents).toContain('"settings"');
     expect(contents).toContain('"proxies"');
@@ -297,14 +298,27 @@ describe("configuration import and export", () => {
     expect(imported.settings).toEqual(DEFAULT_APP_SETTINGS);
   });
 
+  test("imports the previous client format and re-exports FXShell identifiers", () => {
+    const imported = parseConfigurationExport(
+      JSON.stringify({
+        format: LEGACY_STORAGE.configFormat,
+        schemaVersion: 15,
+        settings: { terminalColorScheme: LEGACY_STORAGE.darkTheme },
+      }),
+    );
+    const exported = JSON.parse(serializeConfigurationExport(imported));
+    expect(exported.format).toBe("fxshell-config");
+    expect(exported.settings.terminalColorScheme).toBe("fxshellDark");
+  });
+
   test("rejects unrelated and newer configuration documents", () => {
     expect(() => parseConfigurationExport("not-json")).toThrow("有效的 JSON");
     expect(() => parseConfigurationExport('{"format":"other"}')).toThrow(
-      "不是 FineShell 配置文件",
+      "不是 FXShell 配置文件",
     );
     expect(() =>
       parseConfigurationExport(
-        '{"format":"fineshell-config","schemaVersion":99}',
+        '{"format":"fxshell-config","schemaVersion":99}',
       ),
     ).toThrow("版本不受支持");
   });
@@ -312,7 +326,7 @@ describe("configuration import and export", () => {
   test("loads version one exports with the default host order", () => {
     const imported = parseConfigurationExport(
       JSON.stringify({
-        format: "fineshell-config",
+        format: "fxshell-config",
         schemaVersion: 1,
         hosts: [],
         history: [],
@@ -331,7 +345,7 @@ describe("configuration import and export", () => {
   test("derives known hosts from exports created before centralized management", () => {
     const imported = parseConfigurationExport(
       JSON.stringify({
-        format: "fineshell-config",
+        format: "fxshell-config",
         schemaVersion: 12,
         exportedAt: "2026-07-22T00:00:00.000Z",
         hosts: [
@@ -365,7 +379,7 @@ describe("configuration import and export", () => {
   test("preserves SSH Agent authentication during import", () => {
     const imported = parseConfigurationExport(
       JSON.stringify({
-        format: "fineshell-config",
+        format: "fxshell-config",
         schemaVersion: 8,
         hosts: [
           {
@@ -388,7 +402,7 @@ describe("configuration import and export", () => {
   test("preserves managed key references without importing passphrases", () => {
     const imported = parseConfigurationExport(
       JSON.stringify({
-        format: "fineshell-config",
+        format: "fxshell-config",
         schemaVersion: 9,
         hosts: [
           {
@@ -424,7 +438,7 @@ describe("configuration import and export", () => {
     expect(imported.sshKeys[0]).not.toHaveProperty("passphrase");
   });
 
-  test("preserves FineShell-managed key references without exporting key contents", () => {
+  test("preserves FXShell-managed key references without exporting key contents", () => {
     const contents = serializeConfigurationExport(
       {
         ...migrateLegacyConfiguration(

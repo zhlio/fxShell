@@ -1,4 +1,4 @@
-export const FINESHELL_OSC_ID = 633;
+export const FXSHELL_OSC_ID = 633;
 export const MAX_SHELL_COMMAND_RESULT_CHARS = 12_000;
 
 export type ShellIntegrationShell = "bash" | "zsh" | "fish";
@@ -31,7 +31,7 @@ export function parseShellIntegrationMessage(
   expectedNonce: string,
 ): ShellIntegrationMessage | null {
   const [namespace, nonce, kind, ...values] = data.split(";");
-  if (namespace !== "FineShell" || nonce !== expectedNonce) {
+  if (namespace !== "FXShell" || nonce !== expectedNonce) {
     return null;
   }
   const value = values[0];
@@ -90,7 +90,7 @@ function findBytes(value: Uint8Array, pattern: Uint8Array) {
 
 function lifecycleMarker(nonce: string, kind: string, value: string) {
   return new TextEncoder().encode(
-    `\r\u001b[2K\u001b]${FINESHELL_OSC_ID};FineShell;${nonce};${kind};${value}\u0007`,
+    `\r\u001b[2K\u001b]${FXSHELL_OSC_ID};FXShell;${nonce};${kind};${value}\u0007`,
   );
 }
 
@@ -136,13 +136,13 @@ export function filterShellIntegrationEcho(
 
 function bashHistoryCleanup(safeNonce: string) {
   return [
-    `__fineshell_history_nonce=${safeNonce};`,
-    "for __fineshell_history_step in 1 2; do",
-    "__fineshell_history_index=$((HISTCMD-1));",
-    "__fineshell_history_line=$(history 1 2>/dev/null || true);",
-    'case "$__fineshell_history_line" in *"$__fineshell_history_nonce"*) history -d "$__fineshell_history_index" 2>/dev/null || true;; *) break;; esac;',
+    `__fxshell_history_nonce=${safeNonce};`,
+    "for __fxshell_history_step in 1 2; do",
+    "__fxshell_history_index=$((HISTCMD-1));",
+    "__fxshell_history_line=$(history 1 2>/dev/null || true);",
+    'case "$__fxshell_history_line" in *"$__fxshell_history_nonce"*) history -d "$__fxshell_history_index" 2>/dev/null || true;; *) break;; esac;',
     "done;",
-    "unset __fineshell_history_nonce __fineshell_history_step __fineshell_history_index __fineshell_history_line;",
+    "unset __fxshell_history_nonce __fxshell_history_step __fxshell_history_index __fxshell_history_line;",
   ].join(" ");
 }
 
@@ -177,11 +177,11 @@ function shellCrossQuote(value: string) {
 }
 
 function shellIntegrationEndMarker(statusExpression: string) {
-  return `printf '\\033]${FINESHELL_OSC_ID};FineShell;%s;end;%s\\007' "$__fineshell_nonce" ${statusExpression}`;
+  return `printf '\\033]${FXSHELL_OSC_ID};FXShell;%s;end;%s\\007' "$__fxshell_nonce" ${statusExpression}`;
 }
 
 function shellIntegrationCwdMarker() {
-  return `case "$PWD" in *[[:cntrl:]]*) ;; /*) printf '\\033]${FINESHELL_OSC_ID};FineShell;%s;cwd;%s\\007' "$__fineshell_nonce" "$PWD";; esac`;
+  return `case "$PWD" in *[[:cntrl:]]*) ;; /*) printf '\\033]${FXSHELL_OSC_ID};FXShell;%s;cwd;%s\\007' "$__fxshell_nonce" "$PWD";; esac`;
 }
 
 /**
@@ -189,29 +189,29 @@ function shellIntegrationCwdMarker() {
  * with fish's own `string match` builtin instead of the POSIX `case` form.
  */
 function fishIntegrationCwdMarker() {
-  return `if string match -q '/*' "$PWD"; and not string match -q -r '[[:cntrl:]]' "$PWD"; printf '\\033]${FINESHELL_OSC_ID};FineShell;%s;cwd;%s\\007' "$__fineshell_nonce" "$PWD"; end`;
+  return `if string match -q '/*' "$PWD"; and not string match -q -r '[[:cntrl:]]' "$PWD"; printf '\\033]${FXSHELL_OSC_ID};FXShell;%s;cwd;%s\\007' "$__fxshell_nonce" "$PWD"; end`;
 }
 
 function shellIntegrationReadyMarker(shell: ShellIntegrationShell) {
-  return `printf '\\r\\033[2K\\033]${FINESHELL_OSC_ID};FineShell;%s;ready;${shell}\\007' "$__fineshell_nonce"`;
+  return `printf '\\r\\033[2K\\033]${FXSHELL_OSC_ID};FXShell;%s;ready;${shell}\\007' "$__fxshell_nonce"`;
 }
 
 function shellIntegrationUnsupportedMarker(nonce: string) {
-  return `printf '\\r\\033[2K\\033]${FINESHELL_OSC_ID};FineShell;%s;unavailable;unsupported-shell\\007' ${shellSingleQuote(nonce)}`;
+  return `printf '\\r\\033[2K\\033]${FXSHELL_OSC_ID};FXShell;%s;unavailable;unsupported-shell\\007' ${shellSingleQuote(nonce)}`;
 }
 
 function shellIntegrationDisabledMarker(nonce: string) {
-  return `printf '\\r\\033[2K\\033]${FINESHELL_OSC_ID};FineShell;%s;disabled;tty\\007' ${shellSingleQuote(nonce)}`;
+  return `printf '\\r\\033[2K\\033]${FXSHELL_OSC_ID};FXShell;%s;disabled;tty\\007' ${shellSingleQuote(nonce)}`;
 }
 
 function bashInstallScript(nonce: string) {
   const safeNonce = shellSingleQuote(nonce);
   return [
-    `__fineshell_nonce=${safeNonce};`,
-    "__fineshell_pc_was_set=${PROMPT_COMMAND+x};",
-    "__fineshell_pc_decl=$(declare -p PROMPT_COMMAND 2>/dev/null || true);",
-    `__fineshell_prompt_command(){ __fineshell_status="$1"; ${shellIntegrationEndMarker('"$__fineshell_status"')}; ${shellIntegrationCwdMarker()}; return "$__fineshell_status"; };`,
-    "if declare -p PROMPT_COMMAND 2>/dev/null | grep -q 'declare -a'; then PROMPT_COMMAND=('__fineshell_prompt_command \"$?\"' \"${PROMPT_COMMAND[@]}\"); else PROMPT_COMMAND='__fineshell_prompt_command \"$?\"; '" +
+    `__fxshell_nonce=${safeNonce};`,
+    "__fxshell_pc_was_set=${PROMPT_COMMAND+x};",
+    "__fxshell_pc_decl=$(declare -p PROMPT_COMMAND 2>/dev/null || true);",
+    `__fxshell_prompt_command(){ __fxshell_status="$1"; ${shellIntegrationEndMarker('"$__fxshell_status"')}; ${shellIntegrationCwdMarker()}; return "$__fxshell_status"; };`,
+    "if declare -p PROMPT_COMMAND 2>/dev/null | grep -q 'declare -a'; then PROMPT_COMMAND=('__fxshell_prompt_command \"$?\"' \"${PROMPT_COMMAND[@]}\"); else PROMPT_COMMAND='__fxshell_prompt_command \"$?\"; '" +
       '"${PROMPT_COMMAND-}"; fi;',
     bashHistoryCleanup(safeNonce),
     `${shellIntegrationReadyMarker("bash")};`,
@@ -221,11 +221,11 @@ function bashInstallScript(nonce: string) {
 function zshInstallScript(nonce: string) {
   const safeNonce = shellSingleQuote(nonce);
   return [
-    `__fineshell_nonce=${safeNonce};`,
+    `__fxshell_nonce=${safeNonce};`,
     "autoload -Uz add-zsh-hook;",
-    `__fineshell_precmd(){ local __fineshell_status=$?; ${shellIntegrationEndMarker('"$__fineshell_status"')}; ${shellIntegrationCwdMarker()}; return "$__fineshell_status"; };`,
-    "add-zsh-hook -d precmd __fineshell_precmd 2>/dev/null || true;",
-    "add-zsh-hook precmd __fineshell_precmd;",
+    `__fxshell_precmd(){ local __fxshell_status=$?; ${shellIntegrationEndMarker('"$__fxshell_status"')}; ${shellIntegrationCwdMarker()}; return "$__fxshell_status"; };`,
+    "add-zsh-hook -d precmd __fxshell_precmd 2>/dev/null || true;",
+    "add-zsh-hook precmd __fxshell_precmd;",
     `${shellIntegrationReadyMarker("zsh")};`,
   ].join(" ");
 }
@@ -240,18 +240,18 @@ function fishQuote(value: string) {
 
 function fishInstallScript(nonce: string) {
   return [
-    `set -g __fineshell_nonce ${fishQuote(nonce)};`,
-    "if not functions -q __fineshell_original_fish_prompt; functions -c fish_prompt __fineshell_original_fish_prompt 2>/dev/null; end;",
-    `function fish_prompt; set -l __fineshell_status $status; ${shellIntegrationEndMarker("$__fineshell_status")}; ${fishIntegrationCwdMarker()}; __fineshell_original_fish_prompt; end;`,
+    `set -g __fxshell_nonce ${fishQuote(nonce)};`,
+    "if not functions -q __fxshell_original_fish_prompt; functions -c fish_prompt __fxshell_original_fish_prompt 2>/dev/null; end;",
+    `function fish_prompt; set -l __fxshell_status $status; ${shellIntegrationEndMarker("$__fxshell_status")}; ${fishIntegrationCwdMarker()}; __fxshell_original_fish_prompt; end;`,
     `${shellIntegrationReadyMarker("fish")};`,
   ].join(" ");
 }
 
 function bashUninstallScript(nonce: string) {
   return [
-    "if command -v __fineshell_prompt_command >/dev/null 2>&1; then",
-    'if [ "${__fineshell_pc_was_set-}" = x ]; then eval "$__fineshell_pc_decl"; else unset PROMPT_COMMAND; fi;',
-    "unset -f __fineshell_prompt_command; unset __fineshell_nonce __fineshell_pc_decl __fineshell_pc_was_set;",
+    "if command -v __fxshell_prompt_command >/dev/null 2>&1; then",
+    'if [ "${__fxshell_pc_was_set-}" = x ]; then eval "$__fxshell_pc_decl"; else unset PROMPT_COMMAND; fi;',
+    "unset -f __fxshell_prompt_command; unset __fxshell_nonce __fxshell_pc_decl __fxshell_pc_was_set;",
     bashHistoryCleanup(shellSingleQuote(nonce)),
     "fi",
   ].join(" ");
@@ -259,17 +259,17 @@ function bashUninstallScript(nonce: string) {
 
 function zshUninstallScript() {
   return [
-    "autoload -Uz add-zsh-hook; add-zsh-hook -d precmd __fineshell_precmd 2>/dev/null || true;",
-    "unfunction __fineshell_precmd 2>/dev/null || true; unset __fineshell_nonce;",
+    "autoload -Uz add-zsh-hook; add-zsh-hook -d precmd __fxshell_precmd 2>/dev/null || true;",
+    "unfunction __fxshell_precmd 2>/dev/null || true; unset __fxshell_nonce;",
   ].join(" ");
 }
 
 function fishUninstallScript() {
   return [
-    "if functions -q __fineshell_original_fish_prompt;",
-    "functions -e fish_prompt; functions -c __fineshell_original_fish_prompt fish_prompt; functions -e __fineshell_original_fish_prompt;",
+    "if functions -q __fxshell_original_fish_prompt;",
+    "functions -e fish_prompt; functions -c __fxshell_original_fish_prompt fish_prompt; functions -e __fxshell_original_fish_prompt;",
     "end;",
-    "set -e __fineshell_nonce 2>/dev/null;",
+    "set -e __fxshell_nonce 2>/dev/null;",
   ].join(" ");
 }
 

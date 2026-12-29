@@ -2,7 +2,7 @@ import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import type { DiagnosticLogLevel } from "./app-settings";
 import {
   commandErrorMessage,
-  FineShellCommandError,
+  FXShellCommandError,
   invokeProtocolCommand,
   type TauriCommand,
 } from "./tauri-protocol";
@@ -127,7 +127,7 @@ export async function diagnosticInvoke<T>(
   } catch (error) {
     recordDiagnostic("error", "tauri.command", "桌面命令调用失败", {
       error:
-        error instanceof FineShellCommandError
+        error instanceof FXShellCommandError
           ? error.toJSON()
           : commandErrorMessage(error),
       operation: command,

@@ -4,7 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
 import { writeText as writeClipboardText } from "@tauri-apps/plugin-clipboard-manager";
 import {
-  FineShellCommandError,
+  FXShellCommandError,
   commandErrorMessage,
   invokeProtocolCommand,
 } from "../../tauri-protocol";
@@ -50,7 +50,7 @@ export default function useTransferRecordActions() {
         });
       } catch (error) {
         if (
-          error instanceof FineShellCommandError &&
+          error instanceof FXShellCommandError &&
           error.code === "not_found"
         ) {
           setMissingTransferIds((current) =>

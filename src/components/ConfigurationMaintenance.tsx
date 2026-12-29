@@ -154,9 +154,9 @@ function ConfigurationMaintenance({
     setActing(true);
     try {
       const path = await saveDialog({
-        defaultPath: `fineshell-config-${new Date().toISOString().slice(0, 10)}.json`,
-        filters: [{ name: "FineShell 配置", extensions: ["json"] }],
-        title: "导出 FineShell 配置",
+        defaultPath: `fxshell-config-${new Date().toISOString().slice(0, 10)}.json`,
+        filters: [{ name: "FXShell 配置", extensions: ["json"] }],
+        title: "导出 FXShell 配置",
       });
       if (!path) return;
 
@@ -183,9 +183,9 @@ function ConfigurationMaintenance({
     try {
       const path = await open({
         directory: false,
-        filters: [{ name: "FineShell 配置", extensions: ["json"] }],
+        filters: [{ name: "FXShell 配置", extensions: ["json"] }],
         multiple: false,
-        title: "导入 FineShell 配置",
+        title: "导入 FXShell 配置",
       });
       if (typeof path !== "string") return;
 

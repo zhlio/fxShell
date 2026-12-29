@@ -65,11 +65,11 @@ export function updateCargoLockVersion(
   const escapedCurrentVersion = currentVersion.replaceAll(".", "\\.");
   const rootPackage = packageBlocks.find(
     (match) =>
-      /^name = "fineshell"$/m.test(match[0]) &&
+      /^name = "fxshell"$/m.test(match[0]) &&
       new RegExp(`^version = "${escapedCurrentVersion}"$`, "m").test(match[0]),
   );
   if (!rootPackage) {
-    throw new Error(`Cargo.lock 缺少 fineshell ${currentVersion} 包记录`);
+    throw new Error(`Cargo.lock 缺少 fxshell ${currentVersion} 包记录`);
   }
 
   const updatedPackage = rootPackage[0].replace(
@@ -181,7 +181,7 @@ function prepareRelease(bump: ReleaseBump) {
   writeFileSync(cargoLockPath, nextCargoLockContents);
   writeFileSync(changelogPath, nextChangelogContents);
 
-  console.log(`FineShell v${version} 发布文件已准备完成`);
+  console.log(`FXShell v${version} 发布文件已准备完成`);
 }
 
 if (import.meta.main) {

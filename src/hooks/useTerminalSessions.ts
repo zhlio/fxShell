@@ -268,6 +268,19 @@ export function useTerminalSessions({
     [connectSession],
   );
 
+  const moveSession = useCallback((sessionId: string, targetId: string) => {
+    setSessions((current) => {
+      const from = current.findIndex((item) => item.id === sessionId);
+      const to = current.findIndex((item) => item.id === targetId);
+      if (from < 0 || to < 0 || from === to) return current;
+      const next = [...current];
+      const [session] = next.splice(from, 1);
+      next.splice(to, 0, session);
+      sessionsRef.current = next;
+      return next;
+    });
+  }, []);
+
   const reconnectSession = useCallback(
     (requestedSession: TerminalSession) => {
       const session =
@@ -581,6 +594,7 @@ export function useTerminalSessions({
     closeSession,
     closeSessions,
     disconnectSession,
+    moveSession,
     openSession,
     reconnectSession,
     sessions,

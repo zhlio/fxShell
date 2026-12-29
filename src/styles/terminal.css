@@ -105,13 +105,20 @@
   display: none;
 }
 
-.terminal-tabs .arco-tabs-header-title:hover {
+.terminal-tabs [data-session-tab] {
+  cursor: grab;
+}
+
+.terminal-tabs .arco-tabs-header-title:not(
+  .arco-tabs-header-title-active,
+  [data-dragging],
+  [data-drop-side]
+):hover {
   color: var(--color-text-1);
   background: var(--color-fill-2) !important;
 }
 
-.terminal-tabs .arco-tabs-header-title-active,
-.terminal-tabs .arco-tabs-header-title-active:hover {
+.terminal-tabs .arco-tabs-header-title-active {
   color: var(--color-text-1);
   background: var(--color-bg-2) !important;
 }
@@ -124,6 +131,37 @@
   left: 0;
   height: 2px;
   background: rgb(var(--primary-6));
+}
+
+.terminal-tabs [data-session-tab][data-dragging] {
+  cursor: grabbing;
+}
+
+/* Inset both outlines so adjacent tabs stay distinct without changing size. */
+.terminal-tabs [data-dragging]::before,
+.terminal-tabs [data-drop-side]::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid rgb(var(--primary-6));
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.terminal-tabs [data-drop-side]::before {
+  border-style: dashed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-tabs [data-drop-side]::before {
+    animation: terminal-tab-drop 0.12s ease-out;
+  }
+
+  @keyframes terminal-tab-drop {
+    from {
+      opacity: 0.4;
+    }
+  }
 }
 
 .terminal-tabs .arco-tabs-header-title-text {

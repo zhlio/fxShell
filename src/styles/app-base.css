@@ -505,6 +505,13 @@ body.ai-sidebar-resizing::after {
   opacity: 0.45;
 }
 
+.server-monitor[inert],
+.sftp-panel[inert] {
+  opacity: 0.55;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
 .connection-status-overlay {
   position: absolute;
   inset: 0;

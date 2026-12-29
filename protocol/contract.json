@@ -1,5 +1,5 @@
 {
-  "version": 36,
+  "version": 38,
   "commands": {
     "protocol_version": true,
     "open_settings_window": true,
@@ -8,6 +8,8 @@
     "application_update_download_and_install": true,
     "application_update_close": true,
     "application_update_test_route": true,
+    "import_legacy_profile": true,
+    "complete_legacy_import": true,
     "read_config_file": true,
     "write_config_file": true,
     "cloud_backup_store_s3_credentials": true,

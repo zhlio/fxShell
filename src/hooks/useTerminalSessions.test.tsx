@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { Message } from "@arco-design/web-react";
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import * as actions from "../app-window-actions";
 import * as database from "../config-database";
 import * as mutations from "../configuration-mutations";
@@ -47,6 +49,77 @@ function pendingConfiguration() {
 }
 
 describe("useTerminalSessions", () => {
+  test("preserves the reason for a shell exit or network loss until reconnecting", async () => {
+    Reflect.set(globalThis, "isTauri", true);
+    mockIPC(() => undefined, { shouldMockEvents: true });
+    spyOn(database, "loadConfiguration").mockResolvedValue(configuration);
+    spyOn(actions, "persistHostFingerprint").mockResolvedValue(undefined);
+    spyOn(diagnostics, "diagnosticInvoke").mockResolvedValue(connected);
+    const { result, unmount } = renderHook(() => useTerminalSessions());
+    try {
+      await act(async () =>
+        result.current.openSession({ ...host, autoReconnect: false }),
+      );
+      const sessionId = result.current.activeSessionId!;
+      const disconnect = (recoverable: boolean) =>
+        act(async () => {
+          await emit("ssh-status", {
+            sessionId,
+            status: "disconnected",
+            recoverable,
+            error: recoverable ? "connection lost" : "shell exited",
+          });
+        });
+      await disconnect(false);
+      expect(result.current.activeSession).toMatchObject({
+        status: "disconnected",
+        error: "shell exited",
+      });
+      await act(async () =>
+        result.current.reconnectSession(result.current.activeSession!),
+      );
+      expect(result.current.activeSession?.status).toBe("connected");
+      expect(result.current.activeSession?.error).toBeUndefined();
+      await disconnect(true);
+      expect(result.current.activeSession?.status).toBe("disconnected");
+      expect(result.current.activeSession?.error).toBe("connection lost");
+      await act(async () =>
+        result.current.reconnectSession(result.current.activeSession!),
+      );
+      act(() => result.current.disconnectSession(sessionId));
+      await disconnect(true);
+      expect(result.current.activeSession?.status).toBe("disconnected");
+      expect(result.current.activeSession?.error).toBeUndefined();
+    } finally {
+      unmount();
+      clearMocks();
+      Reflect.deleteProperty(globalThis, "isTauri");
+    }
+  });
+
+  test("moves open tabs by id without interrupting connections or changing the active session", async () => {
+    spyOn(database, "loadConfiguration").mockResolvedValue(configuration);
+    spyOn(actions, "persistHostFingerprint").mockResolvedValue(undefined);
+    const invoke = spyOn(diagnostics, "diagnosticInvoke").mockResolvedValue(connected);
+    const { result } = renderHook(() => useTerminalSessions());
+    await act(async () => {
+      for (let i = 0; i < 5; i++) result.current.openSession(host);
+    });
+    const [one, two, three, four, five] = result.current.sessions;
+    const calls = invoke.mock.calls.length;
+    act(() => result.current.moveSession(three.id, five.id));
+    expect(result.current.sessions).toEqual([one, two, four, five, three]);
+    expect(result.current.activeSession).toBe(five);
+    act(() => result.current.moveSession(three.id, one.id));
+    expect(result.current.sessions).toEqual([three, one, two, four, five]);
+    expect(invoke.mock.calls).toHaveLength(calls);
+
+    act(() => result.current.closeSession(five.id));
+    expect(result.current.activeSession).toBe(four);
+    act(() => result.current.moveSession(one.id, five.id));
+    expect(result.current.sessions).toEqual([three, one, two, four]);
+  });
+
   for (const cancel of ["close", "disconnect", "unmount"]) {
     test(`${cancel} while loading known hosts prevents SSH from starting`, async () => {
       const finish = pendingConfiguration();

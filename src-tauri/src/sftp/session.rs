@@ -1,26 +1,41 @@
-pub(super) fn run_session(
-    manager: SftpSessionManager,
-    session_id: String,
+use super::*;
+
+struct DirectoryConnection {
     session: Session,
-    mut sftp: Sftp,
-    receiver: Receiver<SftpCommand>,
-    keep_alive_interval_seconds: u32,
-) {
-    let mut identity_cache = RemoteIdentityCache::default();
-    loop {
-        let command = match receiver.recv_timeout(Duration::from_secs(1)) {
-            Ok(command) => command,
-            Err(RecvTimeoutError::Timeout) => {
-                if keep_alive_interval_seconds > 0 && session.keepalive_send().is_err() {
-                    break;
-                }
-                continue;
-            }
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
+    sftp: Sftp,
+    identity_cache: RemoteIdentityCache,
+}
+
+impl DirectoryConnection {
+    fn open(auth: &SshAuthConfig, cancelled: &AtomicBool) -> Result<(Self, String), String> {
+        let (session, fingerprint) = connect_authenticated_session(auth, cancelled)?;
+        let sftp = session
+            .sftp()
+            .map_err(|error| format!("无法建立 SFTP 会话：{error}"))?;
+        Ok((
+            Self {
+                session,
+                sftp,
+                identity_cache: RemoteIdentityCache::default(),
+            },
+            fingerprint,
+        ))
+    }
+
+    fn is_healthy(&self) -> bool {
+        // A server may expire just the SFTP channel while SSH keepalives still succeed.
+        probe_sftp_channel(&self.session, &self.sftp)
+    }
+
+    fn execute(&mut self, command: SftpCommand) {
+        let Self {
+            session,
+            sftp,
+            identity_cache,
+        } = self;
         match command {
             SftpCommand::List { path, reply } => {
-                let _ = reply.send(list_directory(&session, &sftp, &path, &mut identity_cache));
+                let _ = reply.send(list_directory(session, sftp, &path, identity_cache));
             }
             SftpCommand::CreateDirectory { path, reply } => {
                 let result = normalize_remote_operation_path(&path).and_then(|path| {
@@ -37,14 +52,10 @@ pub(super) fn run_session(
                 relative_paths,
                 reply,
             } => {
-                let _ = reply.send(ensure_upload_directories(
-                    &sftp,
-                    &base_path,
-                    &relative_paths,
-                ));
+                let _ = reply.send(ensure_upload_directories(sftp, &base_path, &relative_paths));
             }
             SftpCommand::CreateFile { path, reply } => {
-                let _ = reply.send(create_empty_file(&sftp, &path));
+                let _ = reply.send(create_empty_file(sftp, &path));
             }
             SftpCommand::Rename {
                 source_path,
@@ -53,7 +64,7 @@ pub(super) fn run_session(
                 reply,
             } => {
                 let _ = reply.send(move_remote_entry(
-                    &sftp,
+                    sftp,
                     &source_path,
                     &target_path,
                     overwrite,
@@ -66,7 +77,7 @@ pub(super) fn run_session(
                 reply,
             } => {
                 let _ = reply.send(copy_remote_entry(
-                    &sftp,
+                    sftp,
                     &source_path,
                     &target_path,
                     overwrite,
@@ -88,14 +99,14 @@ pub(super) fn run_session(
                 let _ = reply.send(result);
             }
             SftpCommand::FastDelete { paths, reply } => {
-                let _ = reply.send(fast_delete(&session, &paths));
+                let _ = reply.send(fast_delete(session, &paths));
             }
             SftpCommand::SetPermissions {
                 path,
                 permissions,
                 reply,
             } => {
-                let _ = reply.send(set_permissions(&sftp, &path, permissions));
+                let _ = reply.send(set_permissions(sftp, &path, permissions));
             }
             SftpCommand::SetOwner {
                 path,
@@ -104,16 +115,16 @@ pub(super) fn run_session(
                 reply,
             } => {
                 let _ = reply.send(set_owner(
-                    &session,
-                    &sftp,
+                    session,
+                    sftp,
                     &path,
                     owner.as_deref(),
                     group.as_deref(),
-                    &mut identity_cache,
+                    identity_cache,
                 ));
             }
             SftpCommand::ReadTextFile { path, reply } => {
-                let _ = reply.send(read_remote_text_file(&sftp, &path));
+                let _ = reply.send(read_remote_text_file(sftp, &path));
             }
             SftpCommand::WriteTextFile {
                 path,
@@ -123,7 +134,7 @@ pub(super) fn run_session(
                 reply,
             } => {
                 let _ = reply.send(write_remote_text_file(
-                    &sftp,
+                    sftp,
                     &path,
                     content,
                     &original_content,
@@ -131,14 +142,103 @@ pub(super) fn run_session(
                 ));
             }
             SftpCommand::ApplyAiFileOperation { request, reply } => {
-                let _ = reply.send(apply_ai_sftp_file_operation(&sftp, request));
+                let _ = reply.send(apply_ai_sftp_file_operation(sftp, request));
             }
-            SftpCommand::Close => break,
         }
     }
+}
 
-    let _ = sftp.shutdown();
-    manager.remove(&session_id);
+impl Drop for DirectoryConnection {
+    fn drop(&mut self) {
+        // Do not wait for the full SSH connection timeout on a dead socket.
+        self.session.set_timeout(CONNECTION_SHUTDOWN_TIMEOUT_MS);
+        let _ = self.sftp.shutdown();
+    }
+}
+
+impl SftpCommand {
+    fn fail(self, error: String) {
+        match self {
+            Self::List { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
+            Self::ReadTextFile { reply, .. } | Self::WriteTextFile { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
+            Self::ApplyAiFileOperation { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
+            Self::CreateDirectory { reply, .. }
+            | Self::EnsureUploadDirectories { reply, .. }
+            | Self::CreateFile { reply, .. }
+            | Self::Rename { reply, .. }
+            | Self::Copy { reply, .. }
+            | Self::Delete { reply, .. }
+            | Self::FastDelete { reply, .. }
+            | Self::SetPermissions { reply, .. }
+            | Self::SetOwner { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
+        }
+    }
+}
+
+// Keep an idle channel alive, but never retry authentication in the background.
+// Reconnect only before dispatch. A write that has reached the server must not be replayed.
+pub(super) fn run_session<C>(
+    receiver: Receiver<SftpCommand>,
+    initial: C,
+    cancelled: &AtomicBool,
+    keep_alive: Option<Duration>,
+    is_healthy: impl Fn(&C) -> bool,
+    reopen: impl Fn() -> Result<C, String>,
+    execute: impl Fn(&mut C, SftpCommand),
+) {
+    let mut connection = Some(initial);
+    while !cancelled.load(Ordering::Acquire) {
+        let idle_since = Instant::now();
+        let command = match keep_alive.filter(|_| connection.is_some()) {
+            Some(interval) => match receiver.recv_timeout(interval) {
+                Ok(command) => command,
+                Err(RecvTimeoutError::Timeout) => {
+                    if !connection.as_ref().is_some_and(&is_healthy) {
+                        connection = None;
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match receiver.recv() {
+                Ok(command) => command,
+                Err(_) => break,
+            },
+        };
+        if cancelled.load(Ordering::Acquire) {
+            break;
+        }
+        if idle_since.elapsed() > CONNECTION_HEALTH_GRACE
+            && !connection.as_ref().is_some_and(&is_healthy)
+        {
+            connection = None;
+        }
+        if cancelled.load(Ordering::Acquire) {
+            break;
+        }
+        let active = match &mut connection {
+            Some(active) => active,
+            None => match reopen() {
+                Ok(active) => connection.insert(active),
+                Err(error) => {
+                    command.fail(format!("SFTP 重连失败：{error}"));
+                    continue;
+                }
+            },
+        };
+        if cancelled.load(Ordering::Acquire) {
+            break;
+        }
+        execute(active, command);
+    }
 }
 
 pub(super) fn connect_session(
@@ -146,7 +246,7 @@ pub(super) fn connect_session(
     request: SftpConnectRequest,
     cancelled: Arc<AtomicBool>,
 ) -> Result<SftpConnectResult, String> {
-    let auth = SshAuthConfig {
+    let mut auth = SshAuthConfig {
         host_id: request.host_id,
         address: request.address,
         port: request.port,
@@ -159,42 +259,43 @@ pub(super) fn connect_session(
         proxy: request.proxy,
         jump_host: request.jump_host,
     };
-    let (session, fingerprint) = connect_authenticated_session(&auth, &cancelled)?;
-    let mut sftp = session
-        .sftp()
-        .map_err(|error| format!("无法建立 SFTP 会话：{error}"))?;
-    let home_dir = sftp
+
+    let (connection, fingerprint) = DirectoryConnection::open(&auth, &cancelled)?;
+    let home_dir = connection
+        .sftp
         .realpath(Path::new("."))
         .map_err(|error| format!("无法读取远程主目录：{error}"))?;
     if cancelled.load(Ordering::Acquire) {
-        let _ = sftp.shutdown();
         return Err("SFTP 连接已取消".to_string());
     }
 
+    auth.expected_fingerprint = Some(fingerprint.clone());
+    let keep_alive = (auth.keep_alive_interval_seconds > 0)
+        .then(|| Duration::from_secs(u64::from(auth.keep_alive_interval_seconds.clamp(5, 300))));
     let (sender, receiver) = mpsc::channel();
-    manager.activate(&request.session_id, sender, auth.clone())?;
-    let worker_manager = manager.clone();
-    let worker_session_id = request.session_id.clone();
-    if let Err(error) = thread::Builder::new()
+    let worker_cancelled = cancelled.clone();
+    let worker_auth = auth.clone();
+    thread::Builder::new()
         .name(format!("sftp-{}", request.session_id))
         .spawn(move || {
             run_session(
-                worker_manager,
-                worker_session_id,
-                session,
-                sftp,
                 receiver,
-                auth.keep_alive_interval_seconds,
+                connection,
+                &worker_cancelled,
+                keep_alive,
+                DirectoryConnection::is_healthy,
+                || {
+                    DirectoryConnection::open(&worker_auth, &worker_cancelled)
+                        .map(|(active, _)| active)
+                },
+                DirectoryConnection::execute,
             )
         })
-    {
-        manager.remove(&request.session_id);
-        return Err(format!("无法启动 SFTP 会话线程：{error}"));
-    }
+        .map_err(|error| format!("无法启动 SFTP 会话线程：{error}"))?;
+    manager.activate(&request.session_id, &cancelled, sender, auth)?;
 
     Ok(SftpConnectResult {
         fingerprint,
         home_dir: remote_path_text(&home_dir),
     })
 }
-use super::*;

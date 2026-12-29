@@ -116,7 +116,7 @@ export default function ApplicationTitleBar({
         {!applePlatform && (
           <div className="application-titlebar-brand">
             <img alt="" src="/app-icon.png" />
-            <span>FineShell</span>
+            <span>FXShell</span>
           </div>
         )}
       </div>

@@ -3,8 +3,12 @@ export function isSftpTransferCancellation(message: string) {
 }
 
 export function isSftpSessionFailure(message: string) {
-  return /会话不存在|会话已停止|连接已关闭|connection|disconnect|socket/i.test(
-    message,
+  return (
+    /会话不存在|会话已停止|连接已关闭|SFTP 重连失败|SFTP 操作没有返回结果|connection|disconnect|socket/i.test(
+      message,
+    ) ||
+    // libssh2 may report a closed channel as a failed SYMLINK/READLINK send.
+    /\[Session\(-(?:7|9|13|26|27|30|43|45)\)\]|\[SFTP\([67]\)\]/i.test(message)
   );
 }
 

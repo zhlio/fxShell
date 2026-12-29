@@ -136,8 +136,7 @@ impl TerminalLogWriter {
         if request.directory.trim().is_empty() {
             return Err("终端日志目录不能为空".to_string());
         }
-        fs::create_dir_all(&directory)
-            .map_err(|error| format!("无法创建终端日志目录：{error}"))?;
+        fs::create_dir_all(&directory).map_err(|error| format!("无法创建终端日志目录：{error}"))?;
         let metadata =
             fs::metadata(&directory).map_err(|error| format!("无法访问终端日志目录：{error}"))?;
         if !metadata.is_dir() {
@@ -370,7 +369,7 @@ fn log_base_name(request: &TerminalLogStartRequest) -> String {
 
 fn metadata_header(request: &TerminalLogStartRequest) -> Vec<u8> {
     format!(
-        "FineShell 终端日志\n开始时间: {}\n主机: {}\n连接: {}@{}\n会话: {}\n格式: {}\n",
+        "FXShell 终端日志\n开始时间: {}\n主机: {}\n连接: {}@{}\n会话: {}\n格式: {}\n",
         marker_text(&request.started_at, 64),
         marker_text(&request.host_name, 160),
         marker_text(&request.username, 80),
@@ -543,7 +542,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let directory = std::env::temp_dir().join(format!(
-            "fineshell-terminal-log-{}-{unique}",
+            "fxshell-terminal-log-{}-{unique}",
             std::process::id()
         ));
         fs::create_dir(&directory).unwrap();
@@ -564,7 +563,7 @@ mod tests {
         manager.stop("terminal-log:1").unwrap();
 
         let content = fs::read_to_string(&result.path).unwrap();
-        assert!(content.contains("FineShell 终端日志"));
+        assert!(content.contains("FXShell 终端日志"));
         assert!(content.contains("ready\n"));
         assert!(content.contains("连接成功"));
         assert!(!content.contains('\x1b'));
@@ -578,7 +577,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let root = std::env::temp_dir().join(format!(
-            "fineshell-terminal-log-missing-{}-{unique}",
+            "fxshell-terminal-log-missing-{}-{unique}",
             std::process::id()
         ));
         let directory = root.join("nested");

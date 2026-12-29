@@ -1,4 +1,5 @@
 import packageMetadata from "../package.json";
+import tauriConfig from "../src-tauri/tauri.conf.json";
 import { getName, getTauriVersion, getVersion } from "@tauri-apps/api/app";
 import { Channel, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
@@ -8,15 +9,15 @@ import type { AppSettings, GithubMirrorRoute } from "./app-settings";
 import { loadConfiguration } from "./config-database";
 import { invokeProtocolCommand } from "./tauri-protocol";
 
-export const FINESHELL_REPOSITORY_URL =
-  "https://github.com/Max0897/fineshell";
-export const FINESHELL_LICENSE_URL = `${FINESHELL_REPOSITORY_URL}/blob/main/LICENSE`;
-const APPLICATION_UPDATE_NOTICE_KEY = "fineshell:application-update";
-const APPLICATION_UPDATE_NOTICE_EVENT = "fineshell:application-update-changed";
+export const FXSHELL_REPOSITORY_URL =
+  "https://github.com/zhlio/FXShell";
+export const FXSHELL_LICENSE_URL = `${FXSHELL_REPOSITORY_URL}/blob/main/LICENSE`;
+const APPLICATION_UPDATE_NOTICE_KEY = "fxshell:application-update";
+const APPLICATION_UPDATE_NOTICE_EVENT = "fxshell:application-update-changed";
 const APPLICATION_UPDATE_INSTALLING_EVENT =
-  "fineshell:application-update-installing-changed";
+  "fxshell:application-update-installing-changed";
 const APPLICATION_UPDATE_RELAUNCH_FOCUS_KEY =
-  "fineshell:application-update-relaunch-focus";
+  "fxshell:application-update-relaunch-focus";
 const APPLICATION_UPDATE_RELAUNCH_FOCUS_MAX_AGE_MS = 10 * 60 * 1000;
 const APPLICATION_UPDATE_FOCUS_RETRY_DELAYS_MS = [0, 120, 320] as const;
 const MOCK_UPDATE_SIZE = 6 * 1024 * 1024;
@@ -183,7 +184,7 @@ function applicationUpdateFromMetadata(
 async function getApplicationInfo(): Promise<ApplicationInfo> {
   if (!isTauri()) {
     return {
-      name: "FineShell",
+      name: "FXShell",
       version: packageMetadata.version,
     };
   }
@@ -196,17 +197,23 @@ async function getApplicationInfo(): Promise<ApplicationInfo> {
   return { name, version, tauriVersion };
 }
 
+// A fork without its own signed update channel must not check for releases.
+const updatesEnabled = "updater" in tauriConfig.plugins;
 const mockApplicationUpdateEnabled =
-  import.meta.env.DEV && import.meta.env.VITE_MOCK_UPDATE === "true";
+  updatesEnabled &&
+  import.meta.env.DEV &&
+  import.meta.env.VITE_MOCK_UPDATE === "true";
 const canInstallUpdates =
-  mockApplicationUpdateEnabled || (isTauri() && !import.meta.env.DEV);
-const canTestRoutes = mockApplicationUpdateEnabled || isTauri();
+  mockApplicationUpdateEnabled ||
+  (updatesEnabled && isTauri() && !import.meta.env.DEV);
+const canTestRoutes = mockApplicationUpdateEnabled || (updatesEnabled && isTauri());
 
 export const applicationUpdater: ApplicationUpdaterService = {
   canInstallUpdates,
   canTestRoutes,
   getApplicationInfo,
   async checkForUpdate(options) {
+    if (!updatesEnabled) throw new Error("应用更新已停用");
     if (mockApplicationUpdateEnabled) {
       return createMockApplicationUpdate();
     }
@@ -222,6 +229,7 @@ export const applicationUpdater: ApplicationUpdaterService = {
   },
   relaunch: mockApplicationUpdateEnabled ? async () => undefined : relaunch,
   async testRoute(options) {
+    if (!updatesEnabled) throw new Error("应用更新已停用");
     if (mockApplicationUpdateEnabled) {
       return { latencyMs: 80, route: "模拟更新" };
     }

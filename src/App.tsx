@@ -12,7 +12,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import {
   IconClose,
   IconCloseCircle,
-  IconPlus,
+  IconCopy,
   IconPoweroff,
   IconRefresh,
 } from "@arco-design/web-react/icon";
@@ -67,7 +67,7 @@ import {
 } from "./diagnostics";
 import {
   commandErrorMessage,
-  FineShellCommandError,
+  FXShellCommandError,
   listenProtocolEvent,
   type AgentActionExecutionResult,
   verifyProtocolVersion,
@@ -155,6 +155,7 @@ function App() {
     closeSession,
     closeSessions,
     disconnectSession,
+    moveSession,
     openSession,
     reconnectSession,
     sessions,
@@ -335,7 +336,7 @@ function App() {
             error: message,
           });
           if (
-            error instanceof FineShellCommandError &&
+            error instanceof FXShellCommandError &&
             error.operation === "protocol_version"
           ) {
             Message.error(message);
@@ -348,7 +349,18 @@ function App() {
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
             if (!disposed) {
-              window.dispatchEvent(new Event("fineshell:workspace-ready"));
+              window.dispatchEvent(new Event("fxshell:workspace-ready"));
+              if (import.meta.env.PROD && isTauri()) {
+                void import("./legacy-migration").then(
+                  ({ takeLegacyImportNotice }) => {
+                    const notice = takeLegacyImportNotice();
+                    if (!notice) return;
+                    if (notice.success) Message.success(notice.message);
+                    else Message.warning({ content: notice.message, duration: 7_000 });
+                  },
+                );
+              }
+              if (!applicationUpdater.canInstallUpdates) return;
               void restoreApplicationFocusAfterUpdateRelaunch()
                 .then((focused) => {
                   if (focused) {
@@ -593,9 +605,9 @@ function App() {
 
     return [
       {
-        key: "open-new-session",
-        label: "新开会话",
-        icon: <IconPlus />,
+        key: "duplicate-session",
+        label: "复制会话",
+        icon: <IconCopy />,
         onClick: () =>
           openSession(session.host, session.proxy, session.jumpHost),
       },
@@ -653,9 +665,6 @@ function App() {
           }
         >
           <ServerMonitorPanel
-            onReconnect={() => {
-              if (activeSession) reconnectSession(activeSession);
-            }}
             onSendToAi={(sessionId, request) =>
               void handoffContext(sessionId, request)
             }
@@ -682,6 +691,7 @@ function App() {
         }
         onActiveSessionChange={setActiveSessionId}
         onCloseSession={closeSession}
+        onMoveSession={moveSession}
         onToggleAiAssistant={toggleAiAssistant}
         renderSession={(session) => (
           <Suspense fallback={null}>
@@ -742,14 +752,14 @@ function App() {
 
   const sftpPanel = (
     <SftpPanel
+      autoRefreshIntervalSeconds={
+        sftpCollapsed ? 0 : settings.defaultKeepAliveIntervalSeconds
+      }
       confirmFileDelete={settings.confirmFileDelete}
       externalEditorName={settings.externalEditorName}
       externalEditorPath={settings.externalEditorPath}
       sftpUploadRetryAttempts={settings.sftpUploadRetryAttempts}
       onCurrentPathChange={updateSftpCurrentPath}
-      onReconnect={() => {
-        if (activeSession) reconnectSession(activeSession);
-      }}
       onSendFilesToAi={async (sessionId, files) => {
         await handoffRemoteFiles(sessionId, files);
       }}

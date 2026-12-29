@@ -40,6 +40,7 @@ import {
   appendInjectedTerminalInput,
   decodeSshOutput,
   EMPTY_TERMINAL_INPUT_STATE,
+  isTerminalSessionInterrupted,
   isTerminalSessionOperational,
   isWindowsTerminalPasteShortcut,
   terminalStatusNoticeKey,
@@ -50,7 +51,7 @@ import { loadConfiguration } from "../config-database";
 import { recordTerminalCommandHistory } from "../configuration-mutations";
 import { TerminalHistoryCompletionAddon } from "../terminal-history-completion";
 import {
-  FINESHELL_OSC_ID,
+  FXSHELL_OSC_ID,
   buildShellIntegrationInstallCommand,
   buildShellIntegrationUninstallCommand,
   createShellIntegrationEchoFilter,
@@ -61,6 +62,10 @@ import {
 } from "../shell-integration";
 import { TERMINAL_THEMES } from "../terminal-themes";
 import { balancedTerminalGridTopInset } from "../terminal-layout";
+import {
+  fitTerminalViewport,
+  followOnScrollbackClear,
+} from "../terminal-viewport";
 import {
   terminalFontZoomKeyboardAction,
   terminalFontZoomWheelAction,
@@ -99,13 +104,13 @@ function fitTerminalGrid(
   fitAddon: FitAddon,
 ) {
   container.style.setProperty(TERMINAL_GRID_INSET_PROPERTY, "0px");
-  fitAddon.fit();
+  if (!fitTerminalViewport(terminal, fitAddon)) return false;
 
   const terminalElement = terminal.element;
   const screenElement = terminalElement?.querySelector<HTMLElement>(
     ".xterm-screen",
   );
-  if (!terminalElement || !screenElement) return;
+  if (!terminalElement || !screenElement) return false;
 
   const terminalStyle = window.getComputedStyle(terminalElement);
   const paddingTop = Number.parseFloat(terminalStyle.paddingTop) || 0;
@@ -120,7 +125,7 @@ function fitTerminalGrid(
     TERMINAL_GRID_INSET_PROPERTY,
     `${extraTop}px`,
   );
-  if (extraTop > 0) fitAddon.fit();
+  return true;
 }
 
 const SHELL_INTEGRATION_TIMEOUT_MS = 8_000;
@@ -178,7 +183,9 @@ function TerminalView({
 }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
+  const activeRef = useRef(active);
+  const scheduleFitRef = useRef<() => void>();
+  const lastRemoteSizeRef = useRef<{ cols: number; rows: number }>();
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const historyCompletionRef = useRef<TerminalHistoryCompletionAddon | null>(
     null,
@@ -226,6 +233,7 @@ function TerminalView({
     useState<ISearchResultChangeEvent>(EMPTY_SEARCH_RESULT);
   const [terminalReady, setTerminalReady] = useState(false);
 
+  activeRef.current = active;
   searchVisibleRef.current = searchVisible;
   settingsRef.current = settings;
   terminalLogStatusRef.current = {
@@ -391,6 +399,7 @@ function TerminalView({
   useEffect(() => {
     connectedRef.current = isTerminalSessionOperational(session.status);
     if (!isTerminalSessionOperational(session.status)) {
+      lastRemoteSizeRef.current = undefined;
       currentDirectoryRef.current = "";
       currentDirectoryChangeRef.current(session.id, "");
       shellIntegrationInstalledRef.current = false;
@@ -481,7 +490,7 @@ function TerminalView({
     terminalRef.current = terminal;
     historyCompletionRef.current = historyCompletionAddon;
     lastStatusNoticeRef.current = undefined;
-    fitAddonRef.current = fitAddon;
+    lastRemoteSizeRef.current = undefined;
     searchAddonRef.current = searchAddon;
     inputStateRef.current = { ...EMPTY_TERMINAL_INPUT_STATE };
     currentDirectoryRef.current = "";
@@ -495,12 +504,32 @@ function TerminalView({
     void loadTerminalHistory().catch(() => undefined);
 
     const fit = () => {
-      if (container.clientWidth === 0 || container.clientHeight === 0) return;
+      if (
+        !activeRef.current ||
+        document.hidden ||
+        !container.clientWidth ||
+        !container.clientHeight
+      ) {
+        return;
+      }
       try {
-        fitTerminalGrid(container, terminal, fitAddon);
+        if (!fitTerminalGrid(container, terminal, fitAddon)) return;
+        historyCompletionAddon.refresh();
       } catch {
         // The tab may be transitioning between visible and hidden states.
+        return;
       }
+      if (!connectedRef.current) return;
+      const { cols, rows } = terminal;
+      const lastSize = lastRemoteSizeRef.current;
+      if (lastSize?.cols === cols && lastSize.rows === rows) return;
+      const size = { cols, rows };
+      lastRemoteSizeRef.current = size;
+      void invoke("ssh_resize", { sessionId: session.id, ...size }).catch(() => {
+        if (lastRemoteSizeRef.current === size) {
+          lastRemoteSizeRef.current = undefined;
+        }
+      });
     };
     let fitFrame: number | undefined;
     const scheduleFit = () => {
@@ -511,6 +540,7 @@ function TerminalView({
       });
     };
     const resizeObserver = new ResizeObserver(scheduleFit);
+    scheduleFitRef.current = scheduleFit;
     resizeObserver.observe(container);
     window.addEventListener("resize", scheduleFit);
     window.addEventListener("focus", scheduleFit);
@@ -542,12 +572,7 @@ function TerminalView({
         data: Array.from(new TextEncoder().encode(data)),
       }).catch(() => undefined);
     });
-    const resizeDisposable = terminal.onResize(({ cols, rows }) => {
-      if (!connectedRef.current) return;
-      void invoke("ssh_resize", { sessionId: session.id, cols, rows }).catch(
-        () => undefined,
-      );
-    });
+    const scrollbackDisposable = followOnScrollbackClear(terminal);
     const searchDisposable = searchAddon.onDidChangeResults((result) => {
       setSearchResult(result);
     });
@@ -562,7 +587,7 @@ function TerminalView({
       void writeClipboard(terminal.getSelection()).catch(() => undefined);
     });
     const shellIntegrationDisposable = terminal.parser.registerOscHandler(
-      FINESHELL_OSC_ID,
+      FXSHELL_OSC_ID,
       (data) => {
         const message = parseShellIntegrationMessage(
           data,
@@ -671,7 +696,7 @@ function TerminalView({
       document.removeEventListener("visibilitychange", scheduleFit);
       if (fitFrame !== undefined) cancelAnimationFrame(fitFrame);
       dataDisposable.dispose();
-      resizeDisposable.dispose();
+      scrollbackDisposable.dispose();
       searchDisposable.dispose();
       selectionDisposable.dispose();
       shellIntegrationDisposable.dispose();
@@ -679,7 +704,7 @@ function TerminalView({
       container.style.removeProperty(TERMINAL_GRID_INSET_PROPERTY);
       terminalRef.current = null;
       historyCompletionRef.current = null;
-      fitAddonRef.current = null;
+      scheduleFitRef.current = undefined;
       searchAddonRef.current = null;
     };
   }, [session.id]);
@@ -727,21 +752,18 @@ function TerminalView({
   }, [active, searchVisible]);
 
   useEffect(() => {
-    if (!active || focusRequest <= 0) return;
+    if (!active) return;
     const frame = requestAnimationFrame(() => {
+      if (document.hidden) return;
       if (searchVisibleRef.current) searchInputRef.current?.focus();
       else terminalRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, focusRequest]);
+  }, [active, focusRequest, session.id]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
-    const fitAddon = fitAddonRef.current;
-    if (!terminal || !fitAddon) return;
-
-    const wasAtBottom =
-      terminal.buffer.active.viewportY === terminal.buffer.active.baseY;
+    if (!terminal) return;
 
     terminal.options.cursorBlink = settings.terminalCursorBlink;
     terminal.options.cursorStyle = settings.terminalCursorStyle;
@@ -753,17 +775,7 @@ function TerminalView({
     terminal.options.scrollback = settings.terminalScrollback;
     terminal.options.theme =
       TERMINAL_THEMES[settings.terminalColorScheme].theme;
-    requestAnimationFrame(() => {
-      try {
-        const container = containerRef.current;
-        if (!container) return;
-        fitTerminalGrid(container, terminal, fitAddon);
-        if (wasAtBottom) terminal.scrollToBottom();
-        historyCompletionRef.current?.refresh();
-      } catch {
-        // The terminal can be hidden while another tab is active.
-      }
-    });
+    scheduleFitRef.current?.();
   }, [
     settings.terminalCursorBlink,
     settings.terminalCursorStyle,
@@ -775,33 +787,7 @@ function TerminalView({
   ]);
 
   useEffect(() => {
-    if (!active) return;
-
-    const terminal = terminalRef.current;
-    const fitAddon = fitAddonRef.current;
-    if (!terminal || !fitAddon) return;
-
-    requestAnimationFrame(() => {
-      try {
-        const container = containerRef.current;
-        if (!container) return;
-        fitTerminalGrid(container, terminal, fitAddon);
-      } catch {
-        return;
-      }
-      if (searchVisibleRef.current) {
-        searchInputRef.current?.focus();
-      } else {
-        terminal.focus();
-      }
-      if (isTerminalSessionOperational(session.status)) {
-        void invoke("ssh_resize", {
-          sessionId: session.id,
-          cols: terminal.cols,
-          rows: terminal.rows,
-        }).catch(() => undefined);
-      }
-    });
+    if (active) scheduleFitRef.current?.();
   }, [active, session.id, session.status]);
 
   useEffect(() => {
@@ -969,10 +955,7 @@ function TerminalView({
     searchResult.resultIndex >= 0 ? searchResult.resultIndex + 1 : 0;
   const terminalTheme = TERMINAL_THEMES[settings.terminalColorScheme].theme;
   const reconnecting = session.status === "reconnecting";
-  const connectionUnavailable =
-    session.status === "failed" ||
-    session.status === "disconnected" ||
-    reconnecting;
+  const connectionUnavailable = isTerminalSessionInterrupted(session.status);
   const connectionDescription = reconnecting
     ? "正在重新连接服务器"
     : session.error || "终端连接已断开";

@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { diagnosticInvoke as invoke } from "./diagnostics";
 import type { CredentialReferenceRecord } from "./credential-registry";
 
-const STORAGE_KEY = "fineshell.cloud-backup.settings";
+export const CLOUD_BACKUP_STORAGE_KEY = "fxshell.cloud-backup.settings";
 
 export type CloudBackupProtectionMode = "password" | "recoveryKey" | "none";
 
@@ -58,7 +58,7 @@ export const DEFAULT_CLOUD_BACKUP_SETTINGS: CloudBackupSettings = {
     endpoint: "",
     region: "us-east-1",
     bucket: "",
-    prefix: "FineShell",
+    prefix: "FXShell",
   },
   protectionMode: "password",
   includeCredentials: false,
@@ -73,6 +73,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 export function sanitizeCloudBackupSettings(
   value: unknown,
+  defaultPrefix = DEFAULT_CLOUD_BACKUP_SETTINGS.storage.prefix,
 ): CloudBackupSettings {
   const source = record(value);
   const storage = record(source?.storage);
@@ -98,7 +99,7 @@ export function sanitizeCloudBackupSettings(
       prefix:
         typeof storage?.prefix === "string"
           ? storage.prefix.trim().slice(0, 512)
-          : "FineShell",
+          : defaultPrefix,
     },
     protectionMode:
       protectionMode === "recoveryKey" || protectionMode === "none"
@@ -116,7 +117,7 @@ export function sanitizeCloudBackupSettings(
 export function loadCloudBackupSettings() {
   try {
     return sanitizeCloudBackupSettings(
-      JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"),
+      JSON.parse(localStorage.getItem(CLOUD_BACKUP_STORAGE_KEY) ?? "null"),
     );
   } catch {
     return { ...DEFAULT_CLOUD_BACKUP_SETTINGS };
@@ -125,7 +126,7 @@ export function loadCloudBackupSettings() {
 
 export function saveCloudBackupSettings(settings: CloudBackupSettings) {
   const sanitized = sanitizeCloudBackupSettings(settings);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+  localStorage.setItem(CLOUD_BACKUP_STORAGE_KEY, JSON.stringify(sanitized));
   return sanitized;
 }
 

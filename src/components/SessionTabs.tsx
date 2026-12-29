@@ -1,7 +1,13 @@
-import type { ReactNode } from "react";
+import {
+  isValidElement,
+  useMemo,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { Button, Tabs, Tooltip } from "@arco-design/web-react";
 import { IconHome } from "@arco-design/web-react/icon";
 import { Bot } from "lucide-react";
+import { useSessionTabDrag } from "../hooks/useSessionTabDrag";
 import type { TerminalSession } from "../models";
 import { sessionTabName } from "../terminal-utils";
 import ContextMenu, { type ContextMenuItem } from "./ContextMenu";
@@ -15,6 +21,7 @@ interface SessionTabsProps {
   homeContent: ReactNode;
   onActiveSessionChange: (sessionId: string | null) => void;
   onCloseSession: (sessionId: string) => void;
+  onMoveSession: (sessionId: string, targetId: string) => void;
   onToggleAiAssistant: () => void;
   renderSession: (session: TerminalSession) => ReactNode;
   sessionContextMenuItems: (session: TerminalSession) => ContextMenuItem[];
@@ -42,11 +49,22 @@ function SessionTabs({
   homeContent,
   onActiveSessionChange,
   onCloseSession,
+  onMoveSession,
   onToggleAiAssistant,
   renderSession,
   sessionContextMenuItems,
   sessions,
 }: SessionTabsProps) {
+  const renderDraggableTitle = useSessionTabDrag(onMoveSession);
+  // Moving a tab must not renumber other sessions of the same host.
+  const openedSessions = useMemo(
+    () =>
+      [...sessions].sort(
+        (a, b) => a.openedAt.localeCompare(b.openedAt) || a.id.localeCompare(b.id),
+      ),
+    [sessions],
+  );
+
   return (
     <>
       <button
@@ -70,6 +88,26 @@ function SessionTabs({
           onActiveSessionChange(tabId === HOME_TAB_ID ? null : tabId)
         }
         onDeleteTab={onCloseSession}
+        renderTabTitle={(title, info) => {
+          const tab = renderDraggableTitle(title, info);
+          const session = sessions.find((item) => item.id === info.key);
+          if (!session || !isValidElement<HTMLAttributes<HTMLElement>>(tab)) {
+            return tab;
+          }
+          // Wrap the whole tab so React portal events from the menu never
+          // reach the tab's pointer capture or click handlers.
+          return (
+            <ContextMenu
+              key={session.id}
+              resolveItems={() => {
+                onActiveSessionChange(session.id);
+                return sessionContextMenuItems(session);
+              }}
+            >
+              {tab}
+            </ContextMenu>
+          );
+        }}
         showAddButton
         size="small"
         type="card-gutter"
@@ -91,21 +129,16 @@ function SessionTabs({
             closable
             key={session.id}
             title={
-              <ContextMenu items={sessionContextMenuItems(session)}>
+              <span className="terminal-tab-label">
                 <span
-                  className="terminal-tab-context-target terminal-tab-label"
-                  onContextMenu={() => onActiveSessionChange(session.id)}
-                >
-                  <span
-                    className={`terminal-status-dot terminal-status-${session.status}`}
-                  />
-                  <Tooltip content={sessionStatusLabel(session)}>
-                    <span className="terminal-tab-name">
-                      {sessionTabName(sessions, session.id)}
-                    </span>
-                  </Tooltip>
-                </span>
-              </ContextMenu>
+                  className={`terminal-status-dot terminal-status-${session.status}`}
+                />
+                <Tooltip content={sessionStatusLabel(session)}>
+                  <span className="terminal-tab-name">
+                    {sessionTabName(openedSessions, session.id)}
+                  </span>
+                </Tooltip>
+              </span>
             }
           >
             {renderSession(session)}

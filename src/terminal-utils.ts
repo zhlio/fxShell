@@ -186,6 +186,16 @@ export function isTerminalSessionOperational(status: TerminalSessionStatus) {
   return status === "connected" || status === "suspect";
 }
 
+export function isTerminalSessionInterrupted(
+  status: TerminalSessionStatus | undefined,
+) {
+  return (
+    status === "failed" ||
+    status === "disconnected" ||
+    status === "reconnecting"
+  );
+}
+
 export function terminalStatusNoticeKey(
   status: TerminalSessionStatus,
   error?: string,

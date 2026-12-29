@@ -29,6 +29,7 @@ import { remotePathBreadcrumbs } from "../../sftp-utils";
 import type { CreateEntryKind } from "./SftpDialogs";
 
 interface SftpToolbarProps {
+  autoRefreshIntervalSeconds: number;
   bookmarks: string[];
   clipboardEntryCount: number;
   connected: boolean;
@@ -46,7 +47,7 @@ interface SftpToolbarProps {
   onCreate: (kind: CreateEntryKind) => void;
   onInputPathChange: (value: string) => void;
   onNavigate: (path: string) => void;
-  onOpenTransfers: () => void;
+  onOpenTransfers?: () => void;
   onPaste: () => void;
   onRefresh: () => void;
   onRemoveBookmark: (path: string) => void;
@@ -56,6 +57,7 @@ interface SftpToolbarProps {
 }
 
 export default function SftpToolbar({
+  autoRefreshIntervalSeconds,
   bookmarks,
   clipboardEntryCount,
   connected,
@@ -117,7 +119,13 @@ export default function SftpToolbar({
             size="mini"
           />
         </Tooltip>
-        <Tooltip content="刷新">
+        <Tooltip
+          content={
+            ready && autoRefreshIntervalSeconds > 0
+              ? `刷新目录（每 ${autoRefreshIntervalSeconds} 秒自动刷新）`
+              : "刷新目录"
+          }
+        >
           <Button
             aria-label="刷新目录"
             disabled={!ready}
@@ -334,6 +342,7 @@ export default function SftpToolbar({
           <Badge count={transferActivityCount} maxCount={99}>
             <Button
               aria-label="打开传输记录"
+              disabled={!onOpenTransfers}
               icon={<IconHistory />}
               onClick={onOpenTransfers}
               size="mini"
