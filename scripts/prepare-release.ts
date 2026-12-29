@@ -127,7 +127,7 @@ function requireCleanWorktree(projectRoot: string) {
   }
 }
 
-function readJsonVersion(contents: string, path: string) {
+export function readJsonVersion(contents: string, path: string) {
   const value = JSON.parse(contents) as { version?: unknown };
   if (typeof value.version !== "string") throw new Error(`${path} 缺少 version`);
   return value.version;
