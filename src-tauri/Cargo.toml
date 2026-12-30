@@ -1,6 +1,6 @@
 [package]
 name = "fxshell"
-version = "1.0.26"
+version = "1.0.27"
 description = "A cross-platform SSH and SFTP client for terminal access, file management, and server monitoring."
 authors = ["Max"]
 license = "Apache-2.0"
