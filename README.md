@@ -1,16 +1,17 @@
-# FXShell
+# fxshell
 
 <p align="center">
-  <img src="src-tauri/icons/128x128.png" width="112" alt="FXShell logo" />
+  <img src="src-tauri/icons/128x128.png" width="112" alt="fxshell logo" />
 </p>
 
 <p align="center">
-  一个面向开发者和轻量运维场景的跨平台 SSH 工作台，将终端、SFTP 文件管理和服务器监控集中在同一个桌面窗口中。
+  跨平台 SSH 工作台，在同一个窗口中管理终端会话、远程文件和服务器资源。
 </p>
 
 <p align="center">
+  <a href="https://github.com/zhlio/FXShell/releases/latest">下载最新版</a> ·
+  <a href="#界面预览">界面预览</a> ·
   <a href="docs/development.md">开发指南</a> ·
-  <a href="https://github.com/zhlio/FXShell/releases">下载</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
@@ -23,9 +24,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache License 2.0" /></a>
 </p>
 
-FXShell 基于 [Max0897 的上游项目](https://github.com/Max0897/FineShell) 开发，沿用 Apache-2.0 许可。下方截图来自上游项目，部分界面仍显示原名。
+连接主机后，左侧显示资源趋势，右侧是终端和当前主机的 SFTP 目录。拖动标签可调整会话顺序，右键选择“复制会话”可用相同的连接配置再开一个终端。
 
-![FXShell 工作区：服务器监控、终端与 SFTP 文件管理](docs/screenshots/terminal.png)
+![fxshell 工作区：服务器监控、终端与 SFTP 文件管理](docs/screenshots/terminal.png)
+
+fxshell 基于 [Max0897/FineShell](https://github.com/Max0897/FineShell) 开发，沿用 Apache-2.0 许可。本文截图均使用当前版本的界面，主机、文件、监控数据和 AI 对话为演示样例。
 
 ## 核心能力
 
@@ -47,39 +50,39 @@ FXShell 基于 [Max0897 的上游项目](https://github.com/Max0897/FineShell) �
 
 ### 主机首页
 
-通过分组树形表格集中管理主机，支持搜索、排序、新增主机和连接历史；
+按环境和用途给主机分组，直接搜索名称、地址或分组。双击主机即可连接，左侧监控和底部文件面板会随会话切换。
 
-![FXShell 主机首页](docs/screenshots/home.png)
+![fxshell 主机首页](docs/screenshots/home.png)
 
 ### 进程管理
 
 查看远程进程的 CPU、内存、用户与运行时间，支持搜索、排序、自动刷新和发送结束信号。
 
-![FXShell 进程管理](docs/screenshots/process-manager.png)
+![fxshell 进程管理](docs/screenshots/process-manager.png)
 
 ### 网络诊断
 
 通过当前 SSH 会话执行 Ping、路由追踪，并查看远程端口监听和网络连接状态，无需安装额外 Agent。
 
-![FXShell 网络诊断](docs/screenshots/network-diagnostics.png)
+![fxshell 网络诊断](docs/screenshots/network-diagnostics.png)
 
 ### 传输记录
 
 集中查看文件上传、下载与同步任务的进度、速度、状态和保存位置，可暂停或取消正在执行的任务。下载完成后可以直接在访达或资源管理器中定位文件，右键菜单还提供打开文件、复制路径和在 SFTP 中定位。
 
-![FXShell 传输记录](docs/screenshots/transfer-history.png)
+![fxshell 传输记录](docs/screenshots/transfer-history.png)
 
 ### 设置
 
-在独立设置窗口中统一调整外观、终端、快捷命令、AI 服务、文件管理、服务器监控、连接、代理、密钥、备份恢复和云备份选项。
+在“常规 → 终端”中调整配色、字体、光标和回滚行数。设置窗口还提供快捷命令、AI 服务、代理、密钥、备份与恢复等选项。
 
-![FXShell 设置](docs/screenshots/settings.png)
+![fxshell 设置](docs/screenshots/settings.png)
 
 ### AI 运维助手
 
-FXShell 将 AI 助手放在当前 SSH 工作区右侧。它可以结合服务器状态、终端输出和远程文件理解问题，通过受控工具完成信息采集，并在执行终端命令或修改文件前按照当前审批模式处理授权。
+fxshell 将 AI 助手放在当前 SSH 工作区右侧。它可以结合服务器状态、终端输出和远程文件理解问题，通过受控工具完成信息采集，并在执行终端命令或修改文件前按照当前审批模式处理授权。
 
-![FXShell AI 运维助手：服务器诊断、命令审批与执行过程](docs/screenshots/ai-assistant.png)
+![fxshell AI 运维助手根据终端输出分析容器状态](docs/screenshots/ai-assistant.png)
 
 #### 主要能力
 
@@ -96,7 +99,7 @@ FXShell 将 AI 助手放在当前 SSH 工作区右侧。它可以结合服务器
 1. AI 根据问题和显式添加的上下文拆解任务。
 2. 通过已授权的只读工具采集服务器证据，并持续更新执行状态。
 3. 需要执行命令或变更文件时，在输入框上方展示审批卡片。
-4. 用户可以选择同意、拒绝或补充说明；通过审批后，FXShell 才会在当前连接中执行操作。
+4. 用户可以选择同意、拒绝或补充说明；通过审批后，fxshell 才会在当前连接中执行操作。
 5. 后端记录命令退出状态、文件校验和业务验证结果，再由 AI 根据真实结果继续处理或给出结论。
 
 #### 审批模式
@@ -116,48 +119,36 @@ FXShell 将 AI 助手放在当前 SSH 工作区右侧。它可以结合服务器
 
 ## 下载与安装
 
-可从 [FXShell Releases](https://github.com/zhlio/FXShell/releases) 查看已发布的安装包，也可以从源码构建。发布工作流覆盖以下平台。
+前往 [GitHub Releases 下载最新版](https://github.com/zhlio/FXShell/releases/latest)。当前提供以下两个安装包，校验值见对应版本的发布说明。
 
-- macOS：Apple Silicon / Intel `.dmg`
-- Linux：x64 / ARM64 `.deb`，需要 Ubuntu 22.04、Debian 12 或更新的发行版
-- Windows：x64 `.exe`（NSIS）/ `.msi`，ARM64 `.exe`（NSIS）
-
-### macOS
-
-安装包目前使用 ad-hoc 签名，尚未接入 Apple 公证。首次打开如果被系统拦截，请在“系统设置 → 隐私与安全性”中选择“仍要打开”。
+| 系统 | 安装包 | 安装方式 |
+| --- | --- | --- |
+| Windows x64 | `fxshell_*_x64-setup.exe` | 运行 NSIS 安装程序 |
+| Debian / Ubuntu amd64 | `fxshell_*_amd64.deb` | 使用 APT 安装 |
 
 ### Windows
 
-安装包尚未配置代码签名证书。安装时如果出现 SmartScreen 提示，请点击“更多信息”，再选择“仍要运行”。
+Windows 安装包尚未进行代码签名。请从本仓库下载，并用 PowerShell 的 `Get-FileHash` 核对 SHA-256。确认下载来源和校验值后再安装。
 
 ### Linux
 
-FXShell 依赖 `libwebkit2gtk-4.1`。更早的系统（例如基于 Ubuntu 20.04 的发行版）软件源里没有这个依赖，暂时无法安装。
-
-请在安装包所在目录使用 APT 安装 `.deb`，APT 会同时安装 WebKitGTK 等系统依赖：
+请在只含一个目标版本的下载目录中执行以下命令。APT 会同时处理 WebKitGTK 和 GTK 等依赖。
 
 ```bash
-sudo apt update
-sudo apt install ./FXShell_*.deb
+sudo apt install ./fxshell_*_amd64.deb
 ```
 
-目录里有多个版本的安装包时，请把命令里的文件名换成具体的那一个。不要直接使用 `dpkg -i`，因为 `dpkg` 不会自动下载缺失的依赖。
+如果已安装 v1.0.26 的 `fx-shell`，APT 会提示移除旧包并安装 `fxshell`。两个版本使用同一应用标识和数据目录。升级前请先退出应用。
 
-如果已经使用 `dpkg -i` 导致软件包处于未配置状态，可执行：
+### 从 FineShell 导入配置
 
-```bash
-sudo apt --fix-broken install
-```
+fxshell 使用独立的应用标识 `io.github.zhlio.fxshell`，可以与 FineShell 并存。应用内更新已停用，请从本仓库的 Releases 手动升级。
 
-### 与旧版客户端并存
+在 Windows 或 Linux 上，建议先退出旧版客户端，再用同一系统用户首次启动 fxshell 安装版。Windows 会检查原版安装信息，并从旧版客户端在 `%LOCALAPPDATA%` 下的数据目录读取配置。即使原程序已卸载，只要这些数据仍在，就可以导入。
 
-FXShell 使用独立的应用标识 `io.github.zhlio.fxshell`，当前已停用应用内更新。启动和打开设置时都不会查询上游版本。要升级，请手动选择本仓库的构建产物。
-
-在 Windows 或 Linux 上，建议先退出旧版客户端，再用同一系统用户首次启动 FXShell 安装版。Windows 会检查原版安装信息，并从旧版客户端在 `%LOCALAPPDATA%` 下的数据目录读取配置。即使原程序已卸载，只要这些数据仍在，就可以导入。
-
-- FXShell 还没有配置时，自动导入主机、分组、连接历史、指纹、代理、密钥引用、快捷命令和偏好设置。原版记录保留，后续启动不会覆盖 FXShell 已保存的配置。
+- fxshell 还没有配置时，自动导入主机、分组、连接历史、指纹、代理、密钥引用、快捷命令和偏好设置。原版记录保留，后续启动不会覆盖 fxshell 已保存的配置。
 - 若检测到需要认证资料的配置，选择“同时复制认证资料”可在本机复制已保存的 SSH 密码、私钥口令、托管私钥和代理密码。选择“仅导入配置”后，按需重新配置认证资料。外部私钥沿用原路径。AI 和云备份的访问密钥需要重新设置。
-- 导入失败时，请退出旧版客户端，在 FXShell 写入新配置前重启重试。已有 FXShell 配置或使用 macOS 时，可在原版导出配置，再从 FXShell 的“设置 → 备份与恢复”导入。
+- 导入失败时，请退出旧版客户端，在 fxshell 写入新配置前重启重试。已有 fxshell 配置或使用 macOS 时，可在原版导出配置，再从 fxshell 的“设置 → 备份与恢复”导入。
 
 ### 工作区操作
 
@@ -262,4 +253,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib \
 
 ## 开源许可
 
-FXShell 使用 [Apache License 2.0](LICENSE) 开源。你可以自由使用、修改和分发本项目，但需要保留许可证及相关版权声明。
+fxshell 使用 [Apache License 2.0](LICENSE) 开源。你可以自由使用、修改和分发本项目，但需要保留许可证及相关版权声明。
