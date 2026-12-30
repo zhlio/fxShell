@@ -27,6 +27,13 @@ describe("fxshell desktop configuration", () => {
     expect(deb.replaces).toContain("fx-shell");
   });
 
+  test("includes the NSIS migration for the previous default install directory", async () => {
+    const hooks = windowsConfig.bundle.windows.nsis.installerHooks;
+    const script = await Bun.file(`src-tauri/${hooks}`).text();
+    expect(script).toContain(`$LOCALAPPDATA\\${tauriConfig.productName}`);
+    expect(script).toContain("MUI_CUSTOMFUNCTION_GUIINIT");
+  });
+
   test("ships without an update channel or signing artifacts", async () => {
     expect(tauriConfig.plugins).not.toHaveProperty("updater");
     expect(tauriConfig.bundle.createUpdaterArtifacts).toBe(false);

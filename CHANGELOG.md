@@ -8,6 +8,8 @@
 
 ### 修复
 
+- 修复 Windows EXE 安装包升级或重装时沿用旧版默认目录 `FXShell` 的问题。默认目录统一为 `%LOCALAPPDATA%\fxshell`，保留自定义安装路径。
+
 ### 优化
 
 ### 工程
