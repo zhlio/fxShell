@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FXShell",
+  "productName": "fxshell",
   "version": "1.0.26",
   "identifier": "io.github.zhlio.fxshell",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FXShell",
+        "title": "fxshell",
         "width": 1280,
         "height": 820,
         "minWidth": 720,
@@ -30,6 +30,12 @@
     "publisher": "zhlio",
     "createUpdaterArtifacts": false,
     "targets": "all",
+    "linux": {
+      "deb": {
+        "conflicts": ["fx-shell"],
+        "replaces": ["fx-shell"]
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

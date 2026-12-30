@@ -249,7 +249,7 @@ function AboutSettings({
       onOk: () => {
         void downloadAndInstall(update);
       },
-      title: `安装 FXShell ${update.version}？`,
+      title: `安装 fxshell ${update.version}？`,
     });
   };
 
@@ -287,10 +287,10 @@ function AboutSettings({
       <Typography.Title heading={5}>关于</Typography.Title>
 
       <div className="about-product">
-        <img alt="FXShell" className="about-product-logo" src="/app-icon.png" />
+        <img alt="fxshell" className="about-product-logo" src="/app-icon.png" />
         <div className="about-product-copy">
           <Typography.Title heading={4}>
-            {applicationInfo?.name ?? "FXShell"}
+            {applicationInfo?.name ?? "fxshell"}
           </Typography.Title>
           <Typography.Text type="secondary">
             跨平台 SSH 与 SFTP 客户端
@@ -465,7 +465,7 @@ function AboutSettings({
           )}
 
           {status === "restarting" && (
-            <Alert content="更新已安装，正在重新启动 FXShell…" type="success" />
+            <Alert content="更新已安装，正在重新启动 fxshell…" type="success" />
           )}
 
           {status === "error" && (

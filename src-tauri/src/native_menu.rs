@@ -96,7 +96,7 @@ fn show_auxiliary_window<R: Runtime>(
 
     #[cfg(target_os = "windows")]
     {
-        Err(format!("预加载窗口 {label} 不存在，请重启 FXShell"))
+        Err(format!("预加载窗口 {label} 不存在，请重启 fxshell"))
     }
 }
 
@@ -299,7 +299,7 @@ pub fn build_chinese_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<
     let package = app.package_info();
     let config = app.config();
     let about_metadata = AboutMetadata {
-        name: Some("FXShell".to_string()),
+        name: Some("fxshell".to_string()),
         version: Some(package.version.to_string()),
         copyright: config.bundle.copyright.clone(),
         authors: config
@@ -340,7 +340,7 @@ pub fn build_chinese_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<
             #[cfg(not(target_os = "macos"))]
             &PredefinedMenuItem::separator(app)?,
             #[cfg(not(target_os = "macos"))]
-            &PredefinedMenuItem::about(app, Some("关于 FXShell"), Some(about_metadata.clone()))?,
+            &PredefinedMenuItem::about(app, Some("关于 fxshell"), Some(about_metadata.clone()))?,
         ],
     )?;
 
@@ -350,12 +350,12 @@ pub fn build_chinese_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<
             #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
-                "FXShell",
+                "fxshell",
                 true,
                 &[
                     &PredefinedMenuItem::about(
                         app,
-                        Some("关于 FXShell"),
+                        Some("关于 fxshell"),
                         Some(about_metadata.clone()),
                     )?,
                     &PredefinedMenuItem::separator(app)?,
@@ -363,11 +363,11 @@ pub fn build_chinese_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<
                     &PredefinedMenuItem::separator(app)?,
                     &PredefinedMenuItem::services(app, Some("服务"))?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, Some("隐藏 FXShell"))?,
+                    &PredefinedMenuItem::hide(app, Some("隐藏 fxshell"))?,
                     &PredefinedMenuItem::hide_others(app, Some("隐藏其他"))?,
                     &PredefinedMenuItem::show_all(app, Some("全部显示"))?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::quit(app, Some("退出 FXShell"))?,
+                    &PredefinedMenuItem::quit(app, Some("退出 fxshell"))?,
                 ],
             )?,
             #[cfg(not(any(
@@ -384,7 +384,7 @@ pub fn build_chinese_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<
                 &[
                     &PredefinedMenuItem::close_window(app, Some("关闭窗口"))?,
                     #[cfg(not(target_os = "macos"))]
-                    &PredefinedMenuItem::quit(app, Some("退出 FXShell"))?,
+                    &PredefinedMenuItem::quit(app, Some("退出 fxshell"))?,
                 ],
             )?,
             &Submenu::with_items(

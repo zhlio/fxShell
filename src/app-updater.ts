@@ -184,7 +184,7 @@ function applicationUpdateFromMetadata(
 async function getApplicationInfo(): Promise<ApplicationInfo> {
   if (!isTauri()) {
     return {
-      name: "FXShell",
+      name: tauriConfig.productName,
       version: packageMetadata.version,
     };
   }

@@ -155,8 +155,8 @@ function ConfigurationMaintenance({
     try {
       const path = await saveDialog({
         defaultPath: `fxshell-config-${new Date().toISOString().slice(0, 10)}.json`,
-        filters: [{ name: "FXShell 配置", extensions: ["json"] }],
-        title: "导出 FXShell 配置",
+        filters: [{ name: "fxshell 配置", extensions: ["json"] }],
+        title: "导出 fxshell 配置",
       });
       if (!path) return;
 
@@ -183,9 +183,9 @@ function ConfigurationMaintenance({
     try {
       const path = await open({
         directory: false,
-        filters: [{ name: "FXShell 配置", extensions: ["json"] }],
+        filters: [{ name: "fxshell 配置", extensions: ["json"] }],
         multiple: false,
-        title: "导入 FXShell 配置",
+        title: "导入 fxshell 配置",
       });
       if (typeof path !== "string") return;
 

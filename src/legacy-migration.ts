@@ -33,11 +33,11 @@ interface LegacyImportResult {
 }
 
 const NOTICES = {
-  imported: "旧版客户端配置已导入 FXShell",
-  skipped: "旧版客户端配置已导入 FXShell，未迁移认证资料，请在连接时重新配置。",
-  partial: "旧版客户端配置已导入 FXShell，部分认证资料未能迁移，请在连接前检查。",
-  preferences: "旧版客户端配置已导入 FXShell，部分本地偏好未能保存。",
-  failed: "导入旧版客户端配置失败。请退出旧版客户端后重启 FXShell 重试。已保存的配置将保留。",
+  imported: "旧版客户端配置已导入 fxshell",
+  skipped: "旧版客户端配置已导入 fxshell，未迁移认证资料，请在连接时重新配置。",
+  partial: "旧版客户端配置已导入 fxshell，部分认证资料未能迁移，请在连接前检查。",
+  preferences: "旧版客户端配置已导入 fxshell，部分本地偏好未能保存。",
+  failed: "导入旧版客户端配置失败。请退出旧版客户端后重启 fxshell 重试。已保存的配置将保留。",
 };
 
 type MigrationStatus = keyof typeof NOTICES;
@@ -151,7 +151,7 @@ export function readLegacyProfile(
 }
 
 // Executed only in the dedicated source WebView. In particular, do not call
-// loadConfiguration here: it initializes a writable FXShell database.
+// loadConfiguration here: it initializes a writable fxshell database.
 export async function completeLegacyImport() {
   let profile: LegacyProfile | null = null;
   let failed = false;

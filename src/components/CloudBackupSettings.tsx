@@ -228,7 +228,7 @@ function CloudBackupSettings({
           content: (
             <div className="cloud-backup-recovery-key">
               <Typography.Paragraph>
-                这是解锁云备份的唯一恢复密钥。FXShell
+                这是解锁云备份的唯一恢复密钥。fxshell
                 不会上传或再次显示它，请立即保存到安全位置。
               </Typography.Paragraph>
               <Typography.Paragraph copyable code>
@@ -280,7 +280,7 @@ function CloudBackupSettings({
         configuration: serializeConfigurationExport(configuration),
         credentialReferences: configuration.credentialReferences,
         includeCredentials: saved.includeCredentials,
-        deviceName: navigator.platform || "FXShell",
+        deviceName: navigator.platform || "fxshell",
         appVersion,
         retentionCount: saved.retentionCount,
       });
@@ -475,7 +475,7 @@ function CloudBackupSettings({
             <span>路径前缀</span>
             <Input
               onChange={(value) => updateStorage("prefix", value)}
-              placeholder="FXShell"
+              placeholder="fxshell"
               value={settings.storage.prefix}
             />
           </label>

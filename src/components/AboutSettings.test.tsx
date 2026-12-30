@@ -33,7 +33,7 @@ function updaterService(
     canTestRoutes: true,
     checkForUpdate: async () => null,
     getApplicationInfo: async () => ({
-      name: "FXShell",
+      name: "fxshell",
       tauriVersion: "2.11.5",
       version: "0.1.0",
     }),
@@ -44,7 +44,7 @@ function updaterService(
 }
 
 describe("AboutSettings", () => {
-  test("shows FXShell without update controls or cached update prompts", async () => {
+  test("shows fxshell without update controls or cached update prompts", async () => {
     render(
       <AboutSettings
         knownUpdate={{ currentVersion: "0.1.25", version: "0.2.0" }}
@@ -52,7 +52,7 @@ describe("AboutSettings", () => {
         updateSetting={() => undefined}
       />,
     );
-    expect(await screen.findByRole("heading", { name: "FXShell" })).not.toBeNull();
+    expect(await screen.findByRole("heading", { name: "fxshell" })).not.toBeNull();
     expect(screen.queryByText("检查更新")).toBeNull();
     expect(screen.queryByText("测试线路")).toBeNull();
     expect(screen.queryByText("软件更新")).toBeNull();
@@ -146,7 +146,7 @@ describe("AboutSettings", () => {
 
     await waitFor(() => expect(downloadAndInstall).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(relaunch).toHaveBeenCalledTimes(1));
-    expect(screen.getByText(/正在重新启动 FXShell/)).not.toBeNull();
+    expect(screen.getByText(/正在重新启动 fxshell/)).not.toBeNull();
 
     view.unmount();
     expect(close).toHaveBeenCalledTimes(1);

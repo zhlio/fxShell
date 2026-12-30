@@ -71,7 +71,7 @@ impl UploadConnection {
         let _ = self.sftp.shutdown();
         let _ = self
             .session
-            .disconnect(None, "FXShell upload connection closed", None);
+            .disconnect(None, "fxshell upload connection closed", None);
     }
 }
 

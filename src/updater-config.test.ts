@@ -9,16 +9,22 @@ import {
   checkForApplicationUpdateOnStartup,
 } from "./app-updater";
 
-describe("FXShell desktop configuration", () => {
+describe("fxshell desktop configuration", () => {
   test("uses its own application identity on each platform", () => {
     expect(packageMetadata.name).toBe("fxshell");
-    expect(tauriConfig.productName).toBe("FXShell");
+    expect(tauriConfig.productName).toBe(packageMetadata.name);
     expect(tauriConfig.identifier).toBe("io.github.zhlio.fxshell");
     for (const config of [tauriConfig, linuxConfig, macosConfig, windowsConfig]) {
       expect(config.app.windows.find((w) => w.label === "main")?.title).toBe(
         tauriConfig.productName,
       );
     }
+  });
+
+  test("declares the previous Debian package as a conflicting replacement", () => {
+    const deb = tauriConfig.bundle.linux.deb;
+    expect(deb.conflicts).toContain("fx-shell");
+    expect(deb.replaces).toContain("fx-shell");
   });
 
   test("ships without an update channel or signing artifacts", async () => {

@@ -246,8 +246,8 @@ mod desktop {
             let source = "检测到旧版客户端的本地配置";
             let (answer, response) = oneshot::channel();
             window.dialog()
-                .message(format!("{source}。将导入主机、连接记录和设置。\n\n是否同时复制这些连接使用的 SSH 密码、私钥口令、托管私钥及代理密码？资料仅在本机复制，保留原版数据和 FXShell 已有凭据。"))
-                .title("将旧版配置迁移到 FXShell")
+                .message(format!("{source}。将导入主机、连接记录和设置。\n\n是否同时复制这些连接使用的 SSH 密码、私钥口令、托管私钥及代理密码？资料仅在本机复制，保留原版数据和 fxshell 已有凭据。"))
+                .title("将旧版配置迁移到 fxshell")
                 .parent(&main)
                 .buttons(MessageDialogButtons::OkCancelCustom("同时复制认证资料".into(), "仅导入配置".into()))
                 .show(move |yes| { let _ = answer.send(yes); });

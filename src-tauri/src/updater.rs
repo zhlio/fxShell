@@ -388,7 +388,7 @@ pub(crate) async fn application_update_test_route(
     let routes = update_routes(&request).map_err(|error| command_error(OPERATION, error))?;
     let client = reqwest::Client::builder()
         .timeout(CHECK_TIMEOUT)
-        .user_agent("FXShell updater route test")
+        .user_agent("fxshell updater route test")
         .build()
         .map_err(|error| command_error(OPERATION, error))?;
     let mut last_error = None;

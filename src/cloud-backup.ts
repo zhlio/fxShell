@@ -58,7 +58,7 @@ export const DEFAULT_CLOUD_BACKUP_SETTINGS: CloudBackupSettings = {
     endpoint: "",
     region: "us-east-1",
     bucket: "",
-    prefix: "FXShell",
+    prefix: "fxshell",
   },
   protectionMode: "password",
   includeCredentials: false,

@@ -298,7 +298,7 @@ describe("configuration import and export", () => {
     expect(imported.settings).toEqual(DEFAULT_APP_SETTINGS);
   });
 
-  test("imports the previous client format and re-exports FXShell identifiers", () => {
+  test("imports the previous client format and re-exports fxshell identifiers", () => {
     const imported = parseConfigurationExport(
       JSON.stringify({
         format: LEGACY_STORAGE.configFormat,
@@ -314,7 +314,7 @@ describe("configuration import and export", () => {
   test("rejects unrelated and newer configuration documents", () => {
     expect(() => parseConfigurationExport("not-json")).toThrow("有效的 JSON");
     expect(() => parseConfigurationExport('{"format":"other"}')).toThrow(
-      "不是 FXShell 配置文件",
+      "不是 fxshell 配置文件",
     );
     expect(() =>
       parseConfigurationExport(
@@ -438,7 +438,7 @@ describe("configuration import and export", () => {
     expect(imported.sshKeys[0]).not.toHaveProperty("passphrase");
   });
 
-  test("preserves FXShell-managed key references without exporting key contents", () => {
+  test("preserves fxshell-managed key references without exporting key contents", () => {
     const contents = serializeConfigurationExport(
       {
         ...migrateLegacyConfiguration(

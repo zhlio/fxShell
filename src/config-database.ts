@@ -608,7 +608,7 @@ export function normalizeConfiguration(value: unknown): FXShellConfiguration {
     typeof value.schemaVersion === "number" &&
     value.schemaVersion > CONFIGURATION_SCHEMA_VERSION
   ) {
-    throw new Error("配置由更高版本的 FXShell 创建，当前版本无法读取");
+    throw new Error("配置由更高版本的 fxshell 创建，当前版本无法读取");
   }
 
   const hosts = sanitizeList(value.hosts, sanitizeHost);
@@ -727,7 +727,7 @@ export function parseConfigurationExport(contents: string) {
     !isRecord(value) ||
     (value.format !== EXPORT_FORMAT && value.format !== LEGACY_STORAGE.configFormat)
   ) {
-    throw new Error("不是 FXShell 配置文件");
+    throw new Error("不是 fxshell 配置文件");
   }
   if (
     typeof value.schemaVersion !== "number" ||
