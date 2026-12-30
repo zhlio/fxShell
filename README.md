@@ -9,15 +9,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zhlio/FXShell/releases/latest">下载最新版</a> ·
+  <a href="https://github.com/zhlio/fxshell/releases/latest">下载最新版</a> ·
   <a href="#界面预览">界面预览</a> ·
   <a href="docs/development.md">开发指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/zhlio/FXShell/actions/workflows/ci.yml"><img src="https://github.com/zhlio/FXShell/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/zhlio/FXShell/releases"><img src="https://img.shields.io/github/v/release/zhlio/FXShell?display_name=tag&sort=semver" alt="GitHub release" /></a>
+  <a href="https://github.com/zhlio/fxshell/actions/workflows/ci.yml"><img src="https://github.com/zhlio/fxshell/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/zhlio/fxshell/releases"><img src="https://img.shields.io/github/v/release/zhlio/fxshell?display_name=tag&sort=semver" alt="GitHub release" /></a>
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=111827" alt="React 18" />
   <img src="https://img.shields.io/badge/Rust-stable-000000?logo=rust" alt="Rust stable" />
@@ -119,7 +119,7 @@ fxshell 将 AI 助手放在当前 SSH 工作区右侧。它可以结合服务器
 
 ## 下载与安装
 
-前往 [GitHub Releases 下载最新版](https://github.com/zhlio/FXShell/releases/latest)。当前提供以下两个安装包，校验值见对应版本的发布说明。
+前往 [GitHub Releases 下载最新版](https://github.com/zhlio/fxshell/releases/latest)。当前提供以下两个安装包，校验值见对应版本的发布说明。
 
 | 系统 | 安装包 | 安装方式 |
 | --- | --- | --- |
@@ -170,8 +170,8 @@ fxshell 使用独立的应用标识 `io.github.zhlio.fxshell`，可以与 FineSh
 ### 启动开发环境
 
 ```bash
-git clone https://github.com/zhlio/FXShell.git
-cd FXShell
+git clone https://github.com/zhlio/fxshell.git
+cd fxshell
 bun install --frozen-lockfile
 bun run tauri dev
 ```
