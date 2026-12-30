@@ -1,6 +1,6 @@
 # 发布流水线
 
-FXShell 将版本准备与跨平台构建拆成两个 GitHub Actions 工作流：
+fxshell 将版本准备与跨平台构建拆成两个 GitHub Actions 工作流：
 
 1. `Prepare Release` 根据 `patch`、`minor` 或 `major` 自动升级所有版本文件。
 2. 工作流将 `CHANGELOG.md` 的 `Unreleased` 内容归档到新版本，并创建 `fix/release-vX.Y.Z` Pull Request。
@@ -10,7 +10,7 @@ FXShell 将版本准备与跨平台构建拆成两个 GitHub Actions 工作流�
 
 ## 应用内更新已停用
 
-FXShell 仍保留更新协议及相关测试。默认配置没有更新公钥和清单地址。前端跳过启动检查、更新提示和线路测试，Rust 不加载更新和重启插件。发布工作流不上传更新清单或更新签名。
+fxshell 仍保留更新协议及相关测试。默认配置没有更新公钥和清单地址。前端跳过启动检查、更新提示和线路测试，Rust 不加载更新和重启插件。发布工作流不上传更新清单或更新签名。
 
 恢复应用内更新时，应先为本仓库配置独立的签名密钥和公钥，再核对 Tauri 的 `plugins.updater`、`bundle.createUpdaterArtifacts`、窗口重启权限、Rust 端下载地址限制及工作流中的清单生成和校验。确认全部目标平台的签名验证通过后再开放客户端入口。
 

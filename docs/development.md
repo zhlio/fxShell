@@ -1,6 +1,6 @@
-# FXShell 开发与设计指南
+# fxshell 开发与设计指南
 
-FXShell 是从[上游项目](https://github.com/Max0897/FineShell)派生的桌面客户端。它把界面与持久化偏好放在 React 一侧，把连接、文件操作、凭据和进程生命周期放在 Rust 一侧。两端通过带版本的 Tauri 命令和事件通信。
+fxshell 是从[上游项目](https://github.com/Max0897/FineShell)派生的桌面客户端。它把界面与持久化偏好放在 React 一侧，把连接、文件操作、凭据和进程生命周期放在 Rust 一侧。两端通过带版本的 Tauri 命令和事件通信。
 
 ## 从需求找到入口
 
@@ -48,7 +48,7 @@ FXShell 是从[上游项目](https://github.com/Max0897/FineShell)派生的桌�
 3. 旧配置通过现有校验和默认值处理。只有用户确认后，`legacy_ssh.rs` 才在本机复制配置引用的 SSH 认证资料。托管密钥限于旧应用的 `ssh-keys` 目录。认证资料不进入前端或日志。AI 和云备份的访问密钥不在迁移范围内。
 4. 目标库在同一读写事务中再次检查记录，再调用 `add`。区分“没有旧配置”和“读取失败”。后者保留空库供下次启动重试。回归时覆盖同一用户的双窗口竞争、旧库过新、已有目标记录、拒绝复制认证资料以及二次启动。
 
-新导出文件、云备份、主题 ID、Shell 集成标记使用 FXShell 命名。真实服务器测试读取 `FXSHELL_LIVE_*` 变量。读取旧数据用到的标识集中在 `src/legacy-storage.ts` 和 `src-tauri/src/legacy_storage.rs`。更新通道目前停用，发布配置见 [发布流水线](release-pipeline.md)。
+产品显示名和安装包名统一为 `fxshell`。保留已有云备份路径、主题 ID 和 Shell 集成标记的大小写，确保旧配置可用。Debian 包通过 `Conflicts` 和 `Replaces` 声明替换旧包 `fx-shell`。真实服务器测试读取 `FXSHELL_LIVE_*` 变量。读取旧数据用到的标识集中在 `src/legacy-storage.ts` 和 `src-tauri/src/legacy_storage.rs`。更新通道目前停用，发布配置见 [发布流水线](release-pipeline.md)。
 
 ## 开发和验证
 

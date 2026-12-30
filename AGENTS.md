@@ -1,4 +1,4 @@
-# FXShell 开发约定
+# fxshell 开发约定
 
 本仓库维护 zhlio/FXShell。接手任务时先读 [开发与设计指南](docs/development.md)，再看目标模块及相邻测试。以代码和用户本次需求为准。
 
@@ -8,8 +8,8 @@
 - 前端使用严格 TypeScript、React 函数组件、Arco Design 和现有主题变量。遵循同目录的命名与格式，保留中文界面文案和英文测试描述。
 - 后端从 `src-tauri/src/lib.rs` 找到命令入口。复用已有 manager、工作线程、事件与错误处理。跨端改动同步检查 `protocol/contract.json`、`src/tauri-protocol.ts`、`src-tauri/src/protocol.rs` 和两端契约测试。
 - 会话、异步请求、窗口和传输均按稳定 ID 区分。清理监听、定时器与后台任务，防止迟到结果覆盖新状态。保留主机指纹验证、系统凭据库和现有审批流程。
-- 产品名为 FXShell，应用标识为 `io.github.zhlio.fxshell`。保持自动更新停用，除非任务明确要求恢复。旧数据标识只用于读取兼容。Windows x64 交叉构建使用 `scripts/build-windows-gnu.sh`，打包前验证地址随机化与重定位表。
-- 维护首启迁移时保留旧版源记录和 FXShell 已有配置。认证资料只在用户确认后由本机后端复制。测试使用隔离的样例数据。
+- 产品名为 fxshell，应用标识为 `io.github.zhlio.fxshell`。保持自动更新停用，除非任务明确要求恢复。旧数据标识只用于读取兼容。Windows x64 交叉构建使用 `scripts/build-windows-gnu.sh`，打包前验证地址随机化与重定位表。
+- 维护首启迁移时保留旧版源记录和 fxshell 已有配置。认证资料只在用户确认后由本机后端复制。测试使用隔离的样例数据。
 
 ## Git 提交与发布
 
