@@ -78,7 +78,7 @@ if (import.meta.main) {
   try {
     const releaseTag = process.argv[2] ?? "";
     const version = validateReleaseVersion(releaseTag, readReleaseVersions());
-    console.log(`FXShell ${version} 版本校验通过（${releaseTag}）`);
+    console.log(`fxshell ${version} 版本校验通过（${releaseTag}）`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

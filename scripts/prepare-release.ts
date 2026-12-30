@@ -181,7 +181,7 @@ function prepareRelease(bump: ReleaseBump) {
   writeFileSync(cargoLockPath, nextCargoLockContents);
   writeFileSync(changelogPath, nextChangelogContents);
 
-  console.log(`FXShell v${version} 发布文件已准备完成`);
+  console.log(`fxshell v${version} 发布文件已准备完成`);
 }
 
 if (import.meta.main) {

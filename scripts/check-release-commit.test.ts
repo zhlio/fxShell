@@ -3,7 +3,7 @@ import { checkReleaseCommit } from "./check-release-commit";
 
 const previous: Record<string, string> = {
   "package.json": '{"name":"fxshell","version":"1.2.3"}',
-  "src-tauri/tauri.conf.json": '{"version":"1.2.3","productName":"FXShell"}',
+  "src-tauri/tauri.conf.json": '{"version":"1.2.3","productName":"fxshell"}',
   "src-tauri/Cargo.toml": '[package]\nname = "fxshell"\nversion = "1.2.3"\n',
   "src-tauri/Cargo.lock": '[[package]]\nname = "fxshell"\nversion = "1.2.3"\n',
   "CHANGELOG.md": "## [Unreleased]\n\n- An improvement\n",

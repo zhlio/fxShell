@@ -111,7 +111,7 @@ jobs:
               "repos/$GITHUB_REPOSITORY/releases" \
               -F tag_name="$RELEASE_TAG" \
               -F target_commitish="$GITHUB_SHA" \
-              -F name="FXShell $RELEASE_TAG" \
+              -F name="fxshell $RELEASE_TAG" \
               -F body="" \
               -F draft=true \
               -F prerelease="$prerelease" \
@@ -207,7 +207,7 @@ jobs:
           releaseAssetNamePattern: "[name]_[version]_[platform]_[arch][setup][ext]"
           releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: true
-          releaseName: FXShell ${{ needs.validate.outputs.release_tag }}
+          releaseName: fxshell ${{ needs.validate.outputs.release_tag }}
           retryAttempts: 2
           tagName: ${{ needs.validate.outputs.release_tag }}
           tauriScript: bun tauri
