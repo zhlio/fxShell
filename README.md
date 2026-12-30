@@ -243,14 +243,6 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib \
 
 开发过程中将变更记录到 `CHANGELOG.md` 顶部的 `Unreleased` 区域。发布时在 GitHub Actions 中运行 `Prepare Release` 并选择版本级别，工作流会统一升级版本、整理更新日志并创建发布 PR。合并发布 PR 后会自动构建 macOS、Linux 和 Windows 安装包，再发布到本仓库的 GitHub Releases。当前不生成应用内更新清单和签名。具体步骤见[发布流水线](docs/release-pipeline.md)。
 
-## 支持上游项目
-
-下方二维码来自原版仓库，收款方为上游作者。如果上游项目对你有帮助，可以通过反馈问题、完善文档、贡献代码、分享项目或自愿打赏来支持它。打赏不会影响功能开放、Issue 处理或贡献者权益。
-
-<p align="center">
-  <img src="docs/donate/wechat-pay.jpg" width="220" alt="微信支付收款码" />
-</p>
-
 ## 开源许可
 
 fxshell 使用 [Apache License 2.0](LICENSE) 开源。你可以自由使用、修改和分发本项目，但需要保留许可证及相关版权声明。
